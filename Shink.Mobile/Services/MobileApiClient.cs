@@ -1051,15 +1051,19 @@ public sealed class MobileApiClient
     {
         try
         {
-            await PostAsync<TrackingResponse>(
-                $"/api/stories/{Uri.EscapeDataString(slug)}/view",
-                new
-                {
-                    storyPath = BuildMobileStoryPath(slug, source),
-                    source,
-                    referrerPath = "/mobile"
-                },
-                cancellationToken);
+            // This endpoint requires a signed-in account. Guests still count in PostHog.
+            if (_sessionState.Current.IsSignedIn)
+            {
+                await PostAsync<TrackingResponse>(
+                    $"/api/stories/{Uri.EscapeDataString(slug)}/view",
+                    new
+                    {
+                        storyPath = BuildMobileStoryPath(slug, source),
+                        source,
+                        referrerPath = "/mobile"
+                    },
+                    cancellationToken);
+            }
             _analytics.TrackEvent("mobile_story_viewed", new Dictionary<string, object>
             {
                 ["story_slug"] = slug,
@@ -1093,34 +1097,30 @@ public sealed class MobileApiClient
             return;
         }
 
+        var trackingEvent = new QueuedStoryListenEvent(
+            slug,
+            source,
+            sessionId,
+            eventType,
+            listenedSeconds,
+            positionSeconds,
+            durationSeconds,
+            isCompleted,
+            DateTimeOffset.UtcNow);
+
+        if (!_sessionState.Current.IsSignedIn)
+        {
+            TrackStoryListened(trackingEvent, newNotificationsCreated: 0);
+            return;
+        }
+
         try
         {
-            var trackingEvent = new QueuedStoryListenEvent(
-                slug,
-                source,
-                sessionId,
-                eventType,
-                listenedSeconds,
-                positionSeconds,
-                durationSeconds,
-                isCompleted,
-                DateTimeOffset.UtcNow);
             await SendStoryListenTrackingAsync(trackingEvent, flushQueuedListensAfterSuccess: true, cancellationToken);
         }
         catch (Exception ex)
         {
-            await EnqueueStoryListenAsync(
-                new QueuedStoryListenEvent(
-                    slug,
-                    source,
-                    sessionId,
-                    eventType,
-                    listenedSeconds,
-                    positionSeconds,
-                    durationSeconds,
-                    isCompleted,
-                    DateTimeOffset.UtcNow),
-                cancellationToken);
+            await EnqueueStoryListenAsync(trackingEvent, cancellationToken);
             _analytics.TrackRecoverableFailure(ex, "mobile_story_listen_tracking_queued", new Dictionary<string, object>
             {
                 ["story_slug"] = slug,
@@ -1135,7 +1135,20 @@ public sealed class MobileApiClient
         }
     }
 
-    private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
+    private Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
+    {
+#if ANDROID
+        // Android's response disposal can synchronously drain a native network stream.
+        // Keep both reading and disposal off the UI thread, including synchronous completions.
+        if (MainThread.IsMainThread)
+        {
+            return Task.Run(() => GetCoreAsync<T>(path, cancellationToken), cancellationToken);
+        }
+#endif
+        return GetCoreAsync<T>(path, cancellationToken);
+    }
+
+    private async Task<T?> GetCoreAsync<T>(string path, CancellationToken cancellationToken)
     {
         await EnsureAuthCookiesLoadedAsync(cancellationToken);
         var startedAt = DateTimeOffset.UtcNow;
@@ -1501,6 +1514,16 @@ public sealed class MobileApiClient
             NewNotificationsAvailable?.Invoke(result.NewNotificationsCreated);
         }
 
+        TrackStoryListened(trackingEvent, result?.NewNotificationsCreated ?? 0);
+
+        if (flushQueuedListensAfterSuccess)
+        {
+            _ = FlushQueuedStoryListensAsync();
+        }
+    }
+
+    private void TrackStoryListened(QueuedStoryListenEvent trackingEvent, int newNotificationsCreated)
+    {
         _analytics.TrackEvent("mobile_story_listened", new Dictionary<string, object>
         {
             ["story_slug"] = trackingEvent.Slug,
@@ -1510,13 +1533,8 @@ public sealed class MobileApiClient
             ["position_seconds"] = trackingEvent.PositionSeconds ?? 0,
             ["duration_seconds"] = trackingEvent.DurationSeconds ?? 0,
             ["is_completed"] = trackingEvent.IsCompleted,
-            ["new_notifications_created"] = result?.NewNotificationsCreated ?? 0
+            ["new_notifications_created"] = newNotificationsCreated
         });
-
-        if (flushQueuedListensAfterSuccess)
-        {
-            _ = FlushQueuedStoryListensAsync();
-        }
     }
 
     private async Task EnqueueStoryListenAsync(
@@ -1559,7 +1577,8 @@ public sealed class MobileApiClient
 
     public async Task FlushQueuedStoryListensAsync(CancellationToken cancellationToken = default)
     {
-        if (!await _offlineStoryListenFlushLock.WaitAsync(0, cancellationToken))
+        if (!_sessionState.Current.IsSignedIn ||
+            !await _offlineStoryListenFlushLock.WaitAsync(0, cancellationToken))
         {
             return;
         }
@@ -2781,7 +2800,9 @@ public sealed class MobileApiClient
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (authRequestId is not null)
             throw MobileAuthFailure.Create(response, body, authRequestId);
-        throw new InvalidOperationException(string.IsNullOrWhiteSpace(body)
+        throw new InvalidOperationException(string.IsNullOrWhiteSpace(body) ||
+                                            IsHtmlResponse(response) ||
+                                            LooksLikeHtml(body)
             ? $"Versoek het misluk met status {(int)response.StatusCode}."
             : ExtractErrorMessage(body));
     }
