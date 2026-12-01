@@ -1,0 +1,128 @@
+@using System.Globalization
+@implements IDisposable
+@inject IAdminManagementService AdminService
+@inject ILogger<AdminNewSubscribersPanel> Logger
+
+<section class="signup-report" aria-labelledby="new-subscribers-heading">
+    <header>
+        <h3 id="new-subscribers-heading">@T("Nuwe intekenaars", "New subscribers")</h3>
+        <p>@T("Elke rekening tel een keer, op die eerste registrasiedatum. Datums is in Suid-Afrikaanse tyd.",
+              "Each account counts once, on its first registration date. Dates use South African time.")</p>
+    </header>
+    <div class="signup-filters">
+        <label>@T("Tydperk", "Period")
+            <select aria-label='@T("Tydperk", "Period")' @bind="_preset" @bind:after="SelectPeriodAsync">
+                <option value="30">@T("Afgelope 30 dae", "Last 30 days")</option>
+                <option value="month">@T("Hierdie maand", "This month")</option>
+                <option value="last">@T("Vorige maand", "Last month")</option>
+                <option value="custom">@T("Eie datums", "Custom dates")</option>
+            </select>
+        </label>
+        <label>@T("Vanaf", "From")<input type="date" @bind="_from" @bind:after="CustomDates" /></label>
+        <label>@T("Tot en met", "Through")<input type="date" @bind="_through" @bind:after="CustomDates" /></label>
+        <button type="button" class="apply" disabled="@(!ValidDates)" @onclick="ApplyDatesAsync">@T("Pas datums toe", "Apply dates")</button>
+        <label>@T("Registrasiebron", "Signup source")
+            <select aria-label='@T("Registrasiebron", "Signup source")' @bind="_source" @bind:after="FilterRows">
+                <option value="">@T("Alle bronne", "All sources")</option>
+                @foreach (var source in Sources) { <option value="@source">@SourceLabel(source)</option> }
+            </select>
+        </label>
+        <label>@T("Plan by registrasie", "Plan at signup")
+            <select aria-label='@T("Plan by registrasie", "Plan at signup")' @bind="_plan" @bind:after="FilterRows">
+                <option value="">@T("Alle planne", "All plans")</option>
+                @foreach (var plan in Plans) { <option value="@plan">@PlanLabel(plan)</option> }
+            </select>
+        </label>
+    </div>
+    @if (!ValidDates)
+    {
+        <p role="alert">@T("Kies albei datums. Die einddatum moet op of ná die begindatum wees.", "Choose both dates. The end date must be on or after the start date.")</p>
+    }
+    @if (_failed)
+    {
+        <p role="alert">@T("Kon nie die verslag laai nie.", "Could not load the report.")
+            <button type="button" class="retry" @onclick="RefreshAsync">@T("Probeer weer", "Retry")</button>
+        </p>
+    }
+    @if (_loading)
+    {
+        <p role="status">@T("Laai nuwe intekenaars…", "Loading new subscribers…")</p>
+    }
+    @if (_rows is not null)
+    {
+        <div class="signup-summary" aria-live="polite">
+            <div><strong>@_filtered.Count.ToString("N0", Culture)</strong> @T("nuwe intekenaars", "new subscribers")</div>
+            <span>@FormatDay(_appliedFrom) – @FormatDay(_appliedThrough)</span>
+        </div>
+        @if (_filtered.Count == 0)
+        {
+            <p>@T("Geen nuwe intekenaars vir hierdie datums en filters nie.", "No new subscribers match these dates and filters.")</p>
+        }
+        else
+        {
+            <div class="signup-breakdown">
+                <table>
+                    <caption>@T("Registrasies volgens bron en plan", "Signups by source and plan")</caption>
+                    <thead><tr><th scope="col">@T("Plan", "Plan")</th>
+                        @foreach (var source in VisibleSources) { <th scope="col">@SourceLabel(source)</th> }
+                        <th scope="col">@T("Totaal", "Total")</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var plan in VisiblePlans)
+                        {
+                            <tr @key="plan"><th scope="row">@PlanLabel(plan)</th>
+                                @foreach (var source in VisibleSources) { <td>@_counts.GetValueOrDefault((source, plan))</td> }
+                                <td>@VisibleSources.Sum(source => _counts.GetValueOrDefault((source, plan)))</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th scope="row">@T("Totaal", "Total")</th>
+                        @foreach (var source in VisibleSources) { <td>@VisiblePlans.Sum(plan => _counts.GetValueOrDefault((source, plan)))</td> }
+                        <td>@_filtered.Count</td>
+                    </tr></tfoot>
+                </table>
+            </div>
+            <div class="signup-trend">
+                <h4>@T("Registrasies oor tyd", "Signups over time")</h4>
+                <div class="signup-chart">
+                    <div class="signup-gridlines" aria-hidden="true">
+                        @for (int tick = _axisMax; tick >= 0; tick -= _axisStep)
+                        {
+                            <div><span>@tick.ToString("N0", Culture)</span></div>
+                        }
+                    </div>
+                    <div class="signup-bars" role="list" aria-label='@T("Registrasies per tydperk", "Signups per period")'>
+                        @for (int i = 0; i < _buckets.Length; i++)
+                        {
+                            var amount = _bucketCounts[i];
+                            var day = _buckets[i].ToString(_bucketFormat, Culture);
+                            var description = $"{day} · {amount.ToString("N0", Culture)}";
+                            <div role="listitem" aria-label="@description" title="@description">
+                                <span style="height: @(FormattableString.Invariant($"{100d * amount / _axisMax:F2}%"))"></span>
+                                @if (i % _labelSpacing == 0) { <small aria-hidden="true">@day</small> }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <details class="signup-people">
+                <summary>@T("Wys intekenaars", "Show subscribers") (@_filtered.Count)</summary>
+                <MudTable T="AdminNewSubscriber" @key="_filtered" Items="_filtered" Dense="true" Hover="true" Elevation="0" RowsPerPage="25" Breakpoint="Breakpoint.Md">
+                    <HeaderContent>
+                        <MudTh>@T("E-pos", "Email")</MudTh><MudTh>@T("Geregistreer", "Registered")</MudTh>
+                        <MudTh>@T("Bron", "Source")</MudTh><MudTh>@T("Plan by registrasie", "Plan at signup")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel='@T("E-pos", "Email")'>@context.Email</MudTd>
+                        <MudTd DataLabel='@T("Geregistreer", "Registered")'>@FormatDay(context.Day)</MudTd>
+                        <MudTd DataLabel='@T("Bron", "Source")'>@SourceLabel(context.Source)</MudTd>
+                        <MudTd DataLabel='@T("Plan by registrasie", "Plan at signup")'>@PlanLabel(context.Plan)</MudTd>
+                    </RowTemplate>
+                    <PagerContent><MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")' InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' /></PagerContent>
+                </MudTable>
+            </details>
+        }
+        <p class="signup-note">@T("Die bron kom van die eerste aanmelding binne een minuut van registrasie. Ontbrekende of onherkenbare bronne word as onbekend getel. Die plan is die toegang wat op die registrasiedag aangeteken is. ’n Betaalde plan geniet voorkeur as die rekening dieselfde dag opgradeer.",
+            "Source comes from the first sign-in within one minute of registration. Missing or unrecognized sources count as unknown. Plan reflects access recorded on the signup day. A paid plan takes precedence if the account upgrades that day.")</p>
+    }
+</section>

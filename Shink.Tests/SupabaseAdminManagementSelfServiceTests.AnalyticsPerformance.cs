@@ -11,6 +11,34 @@ namespace Shink.Tests;
 public partial class SupabaseAdminManagementSelfServiceTests
 {
     [TestMethod]
+    public async Task NewSubscriberReportUsesTheRequestedDatesAndRechecksAdminAccess()
+    {
+        bool authorized = true;
+        int reads = 0;
+        var service = CreateService(new AnalyticsAsyncHandler(async (request, token) =>
+        {
+            if (IsSupabaseGet(request, "/rest/v1/admin_users"))
+                return JsonResponse(authorized ? """[{"email":"admin@example.com"}]""" : "[]");
+
+            Assert.AreEqual(HttpMethod.Post, request.Method);
+            Assert.AreEqual("/rest/v1/rpc/admin_new_subscribers", request.RequestUri?.AbsolutePath);
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Assert.AreEqual("2026-11-01", payload.RootElement.GetProperty("p_from").GetString());
+            Assert.AreEqual("2026-11-30", payload.RootElement.GetProperty("p_through").GetString());
+            reads++;
+            return JsonResponse("""{"accounts":[{"email":"signup@example.test","day":"2026-11-30","source":"app","plan":"paid"}]}""");
+        }));
+        var from = new DateOnly(2026, 11, 1);
+        var through = new DateOnly(2026, 11, 30);
+        var rows = await service.GetNewSubscribersAsync("admin@example.com", from, through);
+        Assert.AreEqual(new AdminNewSubscriber("signup@example.test", through, "app", "paid"), rows.Single());
+
+        authorized = false;
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => service.GetNewSubscribersAsync("admin@example.com", from, through));
+        Assert.AreEqual(1, reads);
+    }
+
+    [TestMethod]
     public async Task UsagePanelReadsAndCachesItsDedicatedReport()
     {
         var reads = 0;

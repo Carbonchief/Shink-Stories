@@ -1545,7 +1545,17 @@
                              @bind-ActivePanelIndex="_activeAnalyticsTabIndex"
                              @bind-ActivePanelIndex:after="EnsureActiveAnalyticsPanelDataAsync">
                         <MudTabPanel Text='@T("Intekenaars", "Subscribers")'>
-                            @if (!HasLoadedSubscriberReports)
+                            <div class="admin-subscriber-access-toggle signup-report-switch" role="group"
+                                 aria-label='@T("Intekenaarverslag", "Subscriber report")'>
+                                <button type="button" class="admin-subscriber-access-toggle-btn @(!ShowMembershipActivity ? "is-selected" : null)" aria-pressed="@(!ShowMembershipActivity ? "true" : "false")"
+                                        @onclick="() => ShowMembershipActivity = false">@T("Nuwe intekenaars", "New subscribers")</button>
+                                <button type="button" class="admin-subscriber-access-toggle-btn @(ShowMembershipActivity ? "is-selected" : null)" aria-pressed="@(ShowMembershipActivity ? "true" : "false")"
+                                        @onclick="OpenMembershipActivityAsync">@T("Lidmaatskapaktiwiteit", "Membership activity")</button>
+                            </div>
+                            <div hidden="@ShowMembershipActivity">
+                                <AdminNewSubscribersPanel @ref="_newSubscribersPanel" AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" />
+                            </div>
+                            @if (ShowMembershipActivity && !HasLoadedSubscriberReports)
                             {
                                 @if (FinancialOverviews.TryGetValue(AdminReportPanel.Membership, out var overview))
                                 {
@@ -1556,7 +1566,7 @@
                                 }
                                 @AnalyticsLoadState(SubscriberReportsLoadFailed, true)
                             }
-                            else
+                            else if (ShowMembershipActivity)
                             {
                                 var todaySubscriberMetric = GetAccessFilteredSubscriberMetric("today");
                                 var monthlySubscriberMetric = GetAccessFilteredSubscriberMetric("this_month");
@@ -1569,8 +1579,8 @@
                                         <h3>@T("Intekenaar analitika", "Subscriber analytics")</h3>
                                         <p>
                                             @T(
-                                                "Nuwe en herwinde intekenaars, gekanselleerde intekeninge, aktiewe lede en betalingseinligting uit die intekenaarverslae.",
-                                                "New and recovered subscribers, cancelled subscriptions, active members, and payment signals from the subscriber reports.")
+                                                "Hierdie verslag tel lidmaatskappe volgens hul begindatum. Dit sluit bestaande rekeninge in wat later ’n lidmaatskap begin.",
+                                                "This report counts memberships by their start date. It includes existing accounts that start a membership later.")
                                         </p>
                                     </div>
                                 </div>
@@ -6201,6 +6211,14 @@
 
     private Task? StoryCatalogLoadTask;
     private Task? AnalyticsTabLoadTask;
+    private bool ShowMembershipActivity { get; set; }
+    private AdminNewSubscribersPanel? _newSubscribersPanel;
+
+    private Task OpenMembershipActivityAsync()
+    {
+        ShowMembershipActivity = true;
+        return EnsureActiveAnalyticsPanelDataAsync();
+    }
     private sealed class PanelState<T> where T : class
     {
         public T? Value { get; set; }
@@ -6243,6 +6261,7 @@
     private bool SubscriberReportsLoadFailed => ReportState.Failed;
     private bool IsRefreshingActiveAnalyticsPanel => _activeAnalyticsTabIndex switch
     {
+        0 when !ShowMembershipActivity => IsLoadingAnalyticsTab,
         ShopAnalyticsTabIndex => IsLoadingShopAnalytics,
         <= 2 => IsRefreshingSubscriberReports,
         _ => IsRefreshingAnalytics
@@ -6289,6 +6308,8 @@
 
     private Task LoadActiveAnalyticsPanelAsync(bool forceRefresh) => _activeAnalyticsTabIndex switch
     {
+        0 when !ShowMembershipActivity => forceRefresh && _newSubscribersPanel is not null
+            ? _newSubscribersPanel.RefreshAsync() : Task.CompletedTask,
         0 or 1 or 2 => EnsureSubscriberAnalyticsAsync(forceRefresh),
         ShopAnalyticsTabIndex => EnsureShopAnalyticsAsync(forceRefresh),
         _ => EnsureUsageAnalyticsAsync(forceRefresh)

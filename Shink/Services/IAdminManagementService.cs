@@ -163,6 +163,9 @@ public interface IAdminManagementService
     Task<AdminStoreOrderPage> GetStoreOrdersPageAsync(
         string? adminEmail, int pageIndex, int pageSize, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AdminNewSubscriber>> GetNewSubscribersAsync(
+        string? adminEmail, DateOnly from, DateOnly through, CancellationToken cancellationToken = default);
+
     Task<AdminStoreAnalyticsSnapshot> GetStoreAnalyticsAsync(
         string? adminEmail, int days, bool forceRefresh = false, CancellationToken cancellationToken = default,
         Func<AdminStoreAnalyticsSnapshot, Task>? onSalesLoaded = null);
