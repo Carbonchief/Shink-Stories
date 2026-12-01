@@ -3815,6 +3815,13 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             }
 
             var isRecoveryCharge = IsPaystackAuthorizationRetrySuccess(eventType, data);
+            var invoiceAction = TryReadNestedString(data, "metadata", "invoice_action");
+            var chargeNeedsInvoice = !isRecoveryCharge && !isCardUpdateVerification &&
+                IsPaystackRecurringChargeSuccessWithoutSubscriptionCode(eventType, data) &&
+                !string.IsNullOrWhiteSpace(invoiceAction);
+            var isPaidInvoice = (string.Equals(eventType, "invoice.create", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(eventType, "invoice.update", StringComparison.OrdinalIgnoreCase)) &&
+                                IsSuccessfulPaystackStatus(eventStatus);
             var isPaystackInvoiceChargeSuccess = !isRecoveryCharge && IsPaystackInvoiceChargeSuccess(eventType, data);
             if (isPaystackInvoiceChargeSuccess)
             {
@@ -3843,7 +3850,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                     }
                 }
             }
-            else if (!isCardUpdateVerification && IsPaystackRecurringChargeSuccessWithoutSubscriptionCode(eventType, data))
+            else if (!chargeNeedsInvoice && !isCardUpdateVerification && IsPaystackRecurringChargeSuccessWithoutSubscriptionCode(eventType, data))
             {
                 var providerToken = ResolvePaystackProviderToken(data);
                 if (!string.IsNullOrWhiteSpace(providerToken))
@@ -3913,9 +3920,29 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                 return new SubscriptionPersistResult(false, eventClaim.ErrorMessage, eventClaim.SubscriptionId);
             }
 
+            // A charge reference identifies a payment, not an agreement. Only the paid
+            // invoice carrying its SUB_ code may activate the subscription. Reconcile
+            // after committing either event so concurrent deliveries also converge.
+            async Task<SubscriptionPersistResult> MatchInvoiceAsync(string? subscriptionId)
+            {
+                if (chargeNeedsInvoice && subscriptionId is null)
+                {
+                    return await MatchRecordedPaystackInvoiceAsync(baseUri, apiKey, data, cancellationToken);
+                }
+
+                var invoiceReference = TryReadNestedString(data, "transaction", "reference") ?? TryReadString(data, "reference");
+                if (isPaidInvoice && subscriptionId is not null && IsPaystackRecurringSubscriptionCode(providerPaymentId) &&
+                    !string.IsNullOrWhiteSpace(invoiceReference))
+                {
+                    return await LinkPaystackInvoiceChargeAsync(baseUri, apiKey, invoiceReference, subscriptionId, providerPaymentId!, cancellationToken);
+                }
+
+                return new SubscriptionPersistResult(true, SubscriptionId: subscriptionId, IsCardVerification: isCardUpdateVerification);
+            }
+
             if (!eventClaim.ShouldProcess && !(isCardUpdateVerification && !deferCardUpdates))
             {
-                return new SubscriptionPersistResult(true, null, eventClaim.SubscriptionId, IsCardVerification: isCardUpdateVerification);
+                return await MatchInvoiceAsync(eventClaim.SubscriptionId);
             }
 
             async Task<SubscriptionPersistResult> FailClaimedEventAsync(string errorMessage, string? failedSubscriptionId)
@@ -3929,6 +3956,19 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                     processingError: errorMessage,
                     cancellationToken);
                 return new SubscriptionPersistResult(false, errorMessage, failedSubscriptionId);
+            }
+
+            if (chargeNeedsInvoice)
+            {
+                var reference = TryReadString(data, "reference");
+                if (string.IsNullOrWhiteSpace(reference))
+                    return await FailClaimedEventAsync("Paystack invoice charge is missing its payment reference.", null);
+
+                var recorded = await FinalizeClaimedSubscriptionEventAsync(
+                    baseUri, apiKey, eventClaim.EventId, eventDedupeKey, null, "paystack", reference,
+                    providerTransactionId, eventType, eventStatus, normalizedPayload, cancellationToken);
+                return recorded ? await MatchInvoiceAsync(null)
+                    : await FailClaimedEventAsync("Could not record Paystack invoice charge.", null);
             }
 
             // A card verification is not a subscription payment. Keep it out of
@@ -4106,6 +4146,9 @@ public sealed partial class SupabaseSubscriptionLedgerService(
 
             if (subscriptionId is null && ShouldActivatePaystackSubscription(eventType, eventStatus))
             {
+                if (isPaidInvoice && !IsPaystackRecurringSubscriptionCode(providerPaymentId))
+                    return await FailClaimedEventAsync("The paid Paystack invoice is missing its subscription code.", null);
+
                 var upsertResult = await UpsertActivePaystackSubscriptionAsync(baseUri, apiKey, data, nowUtc, cancellationToken,
                     preserveExistingAuthorization: !string.Equals(eventType, "charge.success", StringComparison.OrdinalIgnoreCase));
                 if (!upsertResult.IsSuccess)
@@ -4160,7 +4203,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                     await TryResolvePaymentRecoveryAfterSuccessfulChargeAsync(baseUri, apiKey, paystackContext, nowUtc, cancellationToken: cancellationToken);
                 }
 
-                if (sendSubscriptionConfirmation)
+                if (sendSubscriptionConfirmation && IsPaystackActivationConfirmationEvent(eventType, data))
                 {
                     var plan = await ResolvePaystackPlanAsync(baseUri, apiKey, data, cancellationToken);
                     var subscribedAtUtc = TryParseDateTimeOffset(
@@ -4338,8 +4381,47 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                 return new SubscriptionPersistResult(false, "Could not persist Paystack event.", subscriptionId);
             }
 
-            return new SubscriptionPersistResult(true, null, subscriptionId);
+            return await MatchInvoiceAsync(subscriptionId);
         }
+    }
+
+    private async Task<SubscriptionPersistResult> MatchRecordedPaystackInvoiceAsync(
+        Uri baseUri, string apiKey, JsonElement charge, CancellationToken cancellationToken)
+    {
+        var reference = TryReadString(charge, "reference")!;
+        // Some invoice payloads put the transaction reference at the top level.
+        var quotedReference = Uri.EscapeDataString("\"" + reference.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"");
+        var uri = new Uri(baseUri, "rest/v1/subscription_events?provider=eq.paystack&processing_status=eq.processed" +
+            "&event_type=in.(invoice.create,invoice.update)&event_status=in.(success,successful,paid)&subscription_id=not.is.null" +
+            $"&or=(payload->data->transaction->>reference.eq.{quotedReference},payload->data->>reference.eq.{quotedReference})" +
+            "&select=subscription_id,provider_payment_id");
+        using var request = CreateRequest(HttpMethod.Get, uri, apiKey);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            return new SubscriptionPersistResult(false, "Could not look up the paid Paystack invoice.");
+
+        var rows = DeserializeRows<PaymentRecoverySubscriptionRow>(await response.Content.ReadAsStringAsync(cancellationToken));
+        var matches = rows.Select(row => (row.SubscriptionId, row.ProviderPaymentId)).Distinct().ToArray();
+        if (matches.Length == 0)
+            return new SubscriptionPersistResult(true, IsDeferred: true, PendingReason: "Waiting for the paid Paystack invoice.");
+        if (matches.Length != 1 || matches[0].SubscriptionId is not { } id || !IsPaystackRecurringSubscriptionCode(matches[0].ProviderPaymentId))
+            return new SubscriptionPersistResult(false, "The Paystack invoice reference did not identify a single agreement.");
+
+        return await LinkPaystackInvoiceChargeAsync(baseUri, apiKey, reference, id, matches[0].ProviderPaymentId!, cancellationToken);
+    }
+
+    private async Task<SubscriptionPersistResult> LinkPaystackInvoiceChargeAsync(
+        Uri baseUri, string apiKey, string reference, string subscriptionId, string agreementCode, CancellationToken cancellationToken)
+    {
+        var uri = new Uri(baseUri, "rest/v1/subscription_events?provider=eq.paystack&event_type=eq.charge.success" +
+            "&processing_status=eq.processed&subscription_id=is.null&payload->data->metadata->>invoice_action=not.is.null" +
+            $"&provider_payment_id=eq.{Uri.EscapeDataString(reference)}");
+        using var request = CreateJsonRequest(HttpMethod.Patch, uri, apiKey,
+            new { subscription_id = subscriptionId, provider_payment_id = agreementCode }, "return=minimal");
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        return response.IsSuccessStatusCode
+            ? new SubscriptionPersistResult(true, SubscriptionId: subscriptionId)
+            : new SubscriptionPersistResult(false, "Could not link the Paystack invoice charge to its agreement.", subscriptionId);
     }
 
     private async Task<PaystackCardUpdateRefundRetryResult> TryRetryPaystackChargeAfterCardUpdateRefundAsync(
@@ -8104,6 +8186,13 @@ public sealed partial class SupabaseSubscriptionLedgerService(
                 string.Equals(eventType, "invoice.update", StringComparison.OrdinalIgnoreCase)) &&
                IsSuccessfulPaystackStatus(eventStatus);
     }
+
+    // A renewal can reach the subscription upsert when the previous agreement is suspended.
+    // Paystack identifies the charge as an invoice payment even before it sends the subscription code.
+    private static bool IsPaystackActivationConfirmationEvent(string eventType, JsonElement data) =>
+        string.Equals(eventType, "subscription.create", StringComparison.OrdinalIgnoreCase) ||
+        (string.Equals(eventType, "charge.success", StringComparison.OrdinalIgnoreCase) &&
+         string.IsNullOrWhiteSpace(TryReadNestedString(data, "metadata", "invoice_action")));
 
     private static bool IsPaystackInvoiceChargeSuccess(string eventType, JsonElement data) =>
         string.Equals(eventType, "charge.success", StringComparison.OrdinalIgnoreCase) &&

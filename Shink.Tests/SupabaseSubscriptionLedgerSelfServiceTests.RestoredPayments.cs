@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shink.Services;
 
@@ -47,6 +48,133 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             Assert.AreEqual("Paid subscription confirmed", fixture.Notifications.Alerts.Single().Title);
             Assert.AreEqual("ouer@example.com", fixture.Notifications.Confirmations.Single().Email);
         }
+    }
+
+    [TestMethod]
+    [DataRow("create", true, false)]
+    [DataRow("create", false, false)]
+    [DataRow("update", true, false)]
+    [DataRow("update", false, false)]
+    [DataRow("create", true, true)]
+    [DataRow("create", false, true)]
+    public async Task PaystackInvoiceRenewal_ReactivatesOriginalInEitherOrder(string action, bool chargeFirst, bool interruptLink)
+    {
+        const string subscriptionId = RestoredPaymentFixture.SubscriptionId;
+        const string code = "SUB_existing";
+        const string reference = "renewal-reference";
+        var paidAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var nextPayment = paidAt.AddMonths(1).AddMinutes(-8);
+        var charge = JsonSerializer.Serialize(new
+        {
+            @event = "charge.success",
+            data = new { id = 123456, reference, status = "success", amount = 7900, paid_at = paidAt,
+                customer = new { email = "payer@example.com" }, authorization = new { authorization_code = "AUTH_shared" },
+                metadata = new { invoice_action = action }, plan = new { interval = "monthly", amount = 7900 } }
+        });
+        var invoice = JsonSerializer.Serialize(new
+        {
+            @event = "invoice." + action,
+            data = new { transaction = new { reference }, paid = 1, amount = 7900, paid_at = paidAt, status = "success",
+                customer = new { email = "payer@example.com" }, subscription = new { subscription_code = code, next_payment_date = nextPayment } }
+        });
+
+        var events = new Dictionary<string, JsonObject>();
+        var agreementUpdates = new List<string>();
+        var handler = new RecordingHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+            var body = request.Content is null ? null :
+                JsonNode.Parse(request.Content.ReadAsStringAsync().GetAwaiter().GetResult())!.AsObject();
+            if (path == "/rest/v1/subscription_events")
+            {
+                if (request.Method == HttpMethod.Post)
+                {
+                    var key = body!["event_dedupe_key"]!.ToString();
+                    body["event_id"] = key;
+                    return JsonResponse(events.TryAdd(key, body) ? JsonSerializer.Serialize(new[] { body }) : "[]");
+                }
+                if (query["event_dedupe_key"] is { } dedupeFilter)
+                    return JsonResponse(JsonSerializer.Serialize(new[] { events[dedupeFilter[3..]] }));
+                if (query["event_id"] is { } idFilter)
+                {
+                    var row = events[idFilter[3..]];
+                    foreach (var field in body!) row[field.Key] = field.Value?.DeepClone();
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+                }
+                if (request.Method == HttpMethod.Get)
+                {
+                    StringAssert.Contains(query["or"]!, "transaction->>reference.eq.\"renewal-reference\"");
+                    Assert.AreEqual("eq.processed", query["processing_status"]);
+                    return JsonResponse(JsonSerializer.Serialize(events.Values.Where(e =>
+                        e["event_type"]!.ToString() == "invoice." + action && e["processing_status"]!.ToString() == "processed")));
+                }
+                Assert.AreEqual("eq." + reference, query["provider_payment_id"]);
+                Assert.AreEqual("is.null", query["subscription_id"]);
+                Assert.AreEqual("eq.charge.success", query["event_type"]);
+                if (interruptLink && events.Count == 2)
+                {
+                    interruptLink = false;
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                }
+                foreach (var row in events.Values.Where(e => e["provider_payment_id"]?.ToString() == reference &&
+                    e["subscription_id"] is null && e["processing_status"]!.ToString() == "processed"))
+                {
+                    row["subscription_id"] = body!["subscription_id"]!.DeepClone();
+                    row["provider_payment_id"] = body["provider_payment_id"]!.DeepClone();
+                }
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+            if (path == "/rest/v1/subscriptions" && query["provider_payment_id"] == "eq." + code)
+            {
+                if (request.Method == HttpMethod.Patch)
+                {
+                    agreementUpdates.Add(body!.ToJsonString());
+                    return JsonResponse($$"""[{"subscription_id":"{{subscriptionId}}"}]""");
+                }
+                return JsonResponse($$"""[{"subscription_id":"{{subscriptionId}}","subscriber_id":"original-owner","provider":"paystack","provider_payment_id":"{{code}}","tier_code":"all_stories_monthly","status":"failed"}]""");
+            }
+            if (path == "/rest/v1/subscribers" && request.Method == HttpMethod.Get)
+                return JsonResponse("""[{"email":"listener@example.com","first_name":"Listener"}]""");
+            if (request.Method == HttpMethod.Get) return JsonResponse("[]");
+            if (request.Method == HttpMethod.Patch) return new HttpResponseMessage(HttpStatusCode.NoContent);
+            Assert.Fail($"Unexpected {request.Method} to {path}");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var notifications = new RestoredPaymentNotifications();
+        var service = CreateService(handler, notificationEmailService: notifications);
+        var first = await service.RecordPaystackEventAsync(chargeFirst ? charge : invoice);
+        Assert.IsTrue(first.IsSuccess, first.ErrorMessage);
+        Assert.AreEqual(chargeFirst, first.IsDeferred);
+        var secondPayload = chargeFirst ? invoice : charge;
+        var expectRetry = interruptLink;
+        var second = await service.RecordPaystackEventAsync(secondPayload);
+        if (expectRetry)
+        {
+            Assert.IsFalse(second.IsSuccess);
+            second = await CreateService(handler, notificationEmailService: notifications).RecordPaystackEventAsync(secondPayload);
+        }
+        Assert.IsTrue(second.IsSuccess, second.ErrorMessage);
+        foreach (var payload in new[] { charge, invoice })
+        {
+            var replay = await service.RecordPaystackEventAsync(payload);
+            Assert.IsTrue(replay.IsSuccess, replay.ErrorMessage);
+            Assert.AreEqual(subscriptionId, replay.SubscriptionId);
+        }
+        Assert.HasCount(2, events);
+        foreach (var row in events.Values)
+        {
+            Assert.AreEqual(subscriptionId, row["subscription_id"]!.ToString());
+            Assert.AreEqual(code, row["provider_payment_id"]!.ToString());
+            Assert.AreEqual("processed", row["processing_status"]!.ToString());
+        }
+        Assert.IsEmpty(handler.SubscriptionCreatePayloads);
+        using var saved = JsonDocument.Parse(agreementUpdates.Single());
+        Assert.AreEqual("active", saved.RootElement.GetProperty("status").GetString());
+        Assert.AreEqual(nextPayment, saved.RootElement.GetProperty("next_renewal_at").GetDateTimeOffset());
+        Assert.IsEmpty(notifications.Confirmations);
+        Assert.IsEmpty(notifications.Alerts);
     }
 
     [TestMethod]
