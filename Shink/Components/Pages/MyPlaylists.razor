@@ -1,3 +1,4 @@
+@using Shink.Shared
 @inject ISubscriberPlaylistService PlaylistService
 @implements IAsyncDisposable
 
@@ -7,7 +8,7 @@
             <h2 id="my-playlists-heading">My speellyste</h2>
             <p>Maak jou eie speellyste vir slaaptyd, reistyd of enige storietyd.</p>
         </div>
-        <button type="button" class="playlist-btn" @onclick="CreatePlaylist" disabled="@(IsLoading || IsBusy || LoadError is not null || Playlists.Count >= SupabaseSubscriberPlaylistService.MaximumPlaylists)">
+        <button type="button" class="playlist-btn" @onclick="CreatePlaylist" disabled="@(IsLoading || IsBusy || LoadError is not null || Playlists.Count >= PersonalPlaylistLimits.MaximumPerAccount)">
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Skep 'n speellys
         </button>
     </header>
@@ -117,9 +118,9 @@
                 <p>Jou eerste speellys wag! Kies 'n naam en voeg jou gunstelingstories by.</p>
             </div>
         }
-        @if (Playlists.Count >= SupabaseSubscriberPlaylistService.MaximumPlaylists)
+        @if (Playlists.Count >= PersonalPlaylistLimits.MaximumPerAccount)
         {
-            <p class="playlist-hint">Jy het 50 speellyste. Verwyder een om 'n nuwe speellys te skep.</p>
+            <p class="playlist-hint">@PersonalPlaylistLimits.LimitMessage</p>
         }
         <div class="playlist-grid">
             @foreach (var playlist in Playlists)

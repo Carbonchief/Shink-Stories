@@ -1,6 +1,6 @@
 # Personal website playlists
 
-Signed-in website users manage private playlists in **My speellyste** on `/my-stories`. They can create and rename lists, search for published stories or music, add or remove items, change the order with arrow buttons, and delete a list after confirmation. Empty lists are supported. Limits are 50 lists per account, 100 items per list, and 80 characters per name.
+Signed-in website users manage private playlists in **My speellyste** on `/my-stories`. They can create and rename lists, search for published stories or music, add or remove items, change the order with arrow buttons, and delete a list after confirmation. Empty lists are supported. Each account can create up to five personal playlists, with up to 100 items per list and 80 characters per name. Existing lists above the limit remain accessible and editable. On Luister, the plus opens a choice between existing playlists and creating a new one. Opening it does not add the story.
 
 Playback opens `/my-stories/speellys/{playlist-id}` in the existing playlist player. It keeps saved item order, autoplay and shuffle. Existing subscription checks filter playable stories before the player creates signed audio URLs. Video items are excluded. Missing or unpublished catalog items are omitted during playback and identified in the editor so the user can remove them.
 
@@ -8,7 +8,7 @@ The Blazor server service resolves identity from `AuthenticationStateProvider`; 
 
 ## Release requirement
 
-The database prerequisite is complete. With the user's explicit approval, `Shink/Database/migrations/20261007053828_subscriber_playlists.sql` was applied to the Schink project (`btpsoyiyhtfbeznonygn`) on 7 October 2026. Supabase recorded migration `subscriber_playlists` at version `20261007053828`; the local filename matches that recorded version. The existing account cleanup body was checked immediately before application, and the migration added only personal-playlist cleanup to that function. The website code is still local and has not been published.
+The original playlist schema was deployed in October. With the user's explicit approval, `Shink/Database/migrations/20261007053828_subscriber_playlists.sql` was applied to the Schink project (`btpsoyiyhtfbeznonygn`) on 7 October 2026. Supabase recorded migration `subscriber_playlists` at version `20261007053828`; the local filename matches that recorded version. The existing account cleanup body was checked immediately before application, and the migration added only personal-playlist cleanup to that function. The December changes also require the append, five-playlist limit, My Stories system playlist, and versioned edit migrations in timestamp order before deploying the new server. Update the mobile app after the server is available. Older app versions can still create playlists, but must update before editing an existing playlist because they do not send the revision they opened.
 
 If the database is unavailable, the page reports that personal playlists could not be loaded and offers a retry. It does not pretend that an unavailable database contains no playlists.
 

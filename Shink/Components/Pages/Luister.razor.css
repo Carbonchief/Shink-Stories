@@ -393,6 +393,10 @@ h1 {
     text-align: center;
 }
 
+.luister-speellyste-link small {
+    text-align: center;
+}
+
 .stories-carousel-shell {
     position: relative;
     width: min(100%, 1080px);
@@ -927,4 +931,16 @@ h1 {
 
 .luister-search-loader[hidden] {
     display: none;
+}
+
+/* The button shares the artwork row even when the caption wraps. */
+.playlist-action-layout { display: grid; grid-template-rows: auto auto; }
+.story-carousel-card-shell.playlist-action-layout { row-gap: .56rem; }
+.luister-playlist-showcase.playlist-action-layout { row-gap: .55rem; }
+.playlist-action-layout > .story-carousel-link,
+.playlist-action-layout > .luister-playlist-showcase-link {
+    grid-area: 1 / 1 / span 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: inherit;
 }

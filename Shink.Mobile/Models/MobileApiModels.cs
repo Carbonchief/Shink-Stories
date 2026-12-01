@@ -99,7 +99,9 @@ public sealed record MobileStoryLibrary(
 public sealed record MobileStoryProgress(string StorySlug, bool IsCompleted, decimal? LastPositionSeconds,
     decimal? DurationSeconds, decimal TotalListenedSeconds);
 
-public sealed record MobilePersonalPlaylist(Guid PlaylistId, string Title, IReadOnlyList<string> StorySlugs)
+public sealed record MobilePlaylistAppendResult(string Title, bool AlreadyAdded);
+
+public sealed record MobilePersonalPlaylist(Guid PlaylistId, string Title, IReadOnlyList<string> StorySlugs, string? Revision = null)
 {
     public MobilePlaylist ToPlaybackPlaylist(IReadOnlyDictionary<string, MobileStorySummary> catalog)
     {

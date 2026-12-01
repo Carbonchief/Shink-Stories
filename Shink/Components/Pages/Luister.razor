@@ -9,6 +9,7 @@
 @using Microsoft.JSInterop
 @inject NavigationManager NavigationManager
 @inject IStoryCatalogService StoryCatalogService
+@inject ISubscriberPlaylistService SubscriberPlaylists
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ISubscriptionLedgerService SubscriptionLedgerService
 @inject IStoryFavoriteService StoryFavoriteService
@@ -116,6 +117,12 @@ else
             continue;
         }
 
+        if (playlist.SystemKey == StoryPlaylist.MyStoriesSystemKey)
+        {
+            @RenderSpeellysteSection(playlist.PersonalPlaylists, null, null, playlist)
+            continue;
+        }
+
         var playlistSlug = GetPlaylistSlug(playlist);
         var playlistTitle = GetPlaylistTitle(playlist);
         var playlistStories = GetPlaylistStories(playlist);
@@ -158,7 +165,8 @@ else
                     "fa-play",
                     $"{showcaseStory.ThumbnailPath} 640w, {showcaseStory.ImagePath} 1024w");
 
-                <div class="@showcaseClassName">
+                <div class="@showcaseClassName playlist-action-layout">
+                    <PlaylistAddButton Story="showcaseStory" Selected="SelectPlaylistStory" />
                     @if (canAccessShowcaseStory)
                     {
                         <a class="luister-playlist-showcase-link"
@@ -190,7 +198,8 @@ else
                         var articleClassName = BuildStoryCarouselItemClass(story, isWeeklyPopularPlaylist);
 
                         <article class="@articleClassName" role="listitem">
-                            <div class="story-carousel-card-shell">
+                            <div class="story-carousel-card-shell playlist-action-layout">
+                                <PlaylistAddButton Story="story" Selected="SelectPlaylistStory" />
                                 @if (isWeeklyPopularPlaylist)
                                 {
                                     <span class="story-carousel-rank" aria-hidden="true">@((storyIndex + 1).ToString(CultureInfo.InvariantCulture))</span>
@@ -284,7 +293,33 @@ else
                   PlanActionHref=""
                   OnClose="CloseCharacterUnlockPopupAsync" />
 
+@if (_playlistStory is not null)
+{
+    <PlaylistAddDialog Story="_playlistStory" SignedIn="@(!string.IsNullOrWhiteSpace(SignedInEmail))" Closed="ClosePlaylistDialogAsync" />
+}
+
 @code {
+    private StoryItem? _playlistStory;
+    private async Task ClosePlaylistDialogAsync(bool changed)
+    {
+        _playlistStory = null;
+        if (!changed) return;
+        await LoadMyStoriesSectionAsync((await AuthenticationStateProvider.GetAuthenticationStateAsync()).User);
+        UpdateFilteredPlaylists();
+    }
+
+    private async Task LoadMyStoriesSectionAsync(ClaimsPrincipal user, bool initialLoad = false)
+    {
+        Task<StoryPlaylist?> Load() => SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(StoryCatalogService, SubscriberPlaylists, user);
+        var section = initialLoad
+            ? await ReadPageDataAsync("my-stories", SignedInEmail, Load)
+            : await Load();
+        var regular = LuisterPlaylists.Where(p => p.SystemKey != StoryPlaylist.MyStoriesSystemKey);
+        LuisterPlaylists = section is null ? regular.ToArray() : regular.Append(section).ToArray();
+    }
+
+    private void SelectPlaylistStory(StoryItem story) => _playlistStory ??= story;
+
     private const string PendingCharacterUnlockPopupStorageKey = "schink:pending-character-unlock-popup";
     private static readonly JsonSerializerOptions BrowserJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -378,6 +413,7 @@ else
                 LuisterPlaylists = Array.Empty<StoryPlaylist>();
             }
 
+            await LoadMyStoriesSectionAsync(authState.User, initialLoad: true);
             UpdateFilteredPlaylists();
             if (RendererInfo.IsInteractive)
             {
@@ -585,11 +621,13 @@ else
     private RenderFragment RenderSpeellysteSection(
         IReadOnlyList<StoryPlaylist> speellysteCarouselPlaylists,
         IReadOnlySet<Guid>? squarePlaylistIds,
-        StoryPlaylist? featuredPlaylist) => @<text>
+        StoryPlaylist? featuredPlaylist, StoryPlaylist? personalSection = null) => @<text>
         @if (speellysteCarouselPlaylists.Count > 0)
         {
-            <section class="section-block stories-carousel-section luister-speellyste-section" aria-labelledby="luister-speellyste-heading">
-                <h2 id="luister-speellyste-heading">Speellyste</h2>
+            var heading = personalSection?.Title ?? "Speellyste";
+            var headingId = personalSection is null ? "luister-speellyste-heading" : "luister-my-stories-heading";
+            <section class="section-block stories-carousel-section luister-speellyste-section" aria-labelledby="@headingId">
+                <h2 id="@headingId">@heading</h2>
                 @if (featuredPlaylist is not null)
                 {
                     var featuredTitle = GetPlaylistTitle(featuredPlaylist);
@@ -603,15 +641,15 @@ else
                     </div>
                 }
                 <div class="stories-carousel-shell">
-                    <div class="stories-carousel luister-speellyste-carousel" role="list" aria-label="Speellyste">
+                    <div class="stories-carousel luister-speellyste-carousel" role="list" aria-label="@heading">
                         @for (var playlistIndex = 0; playlistIndex < speellysteCarouselPlaylists.Count; playlistIndex++)
                         {
                             var playlist = speellysteCarouselPlaylists[playlistIndex];
                             var playlistTitle = GetPlaylistTitle(playlist);
                             var playlistSlug = GetPlaylistSlug(playlist);
-                            var playlistShowcasePath = GetPlaylistShowcaseHref(playlistSlug);
+                            var playlistShowcasePath = personalSection is null ? GetPlaylistShowcaseHref(playlistSlug) : $"/my-stories/speellys/{playlist.PlaylistId:D}";
                             var playlistImagePath = GetPlaylistCarouselImagePath(playlist);
-                            var useSquareCover = squarePlaylistIds?.Contains(playlist.PlaylistId) == true;
+                            var useSquareCover = personalSection is not null || squarePlaylistIds?.Contains(playlist.PlaylistId) == true;
 
                             <article @key="playlist.Slug" class="story-carousel-item luister-speellyste-item"
                                      data-cover-shape='@(useSquareCover ? "square" : "full")' role="listitem">
@@ -619,7 +657,7 @@ else
                                    href="@playlistShowcasePath"
                                    data-enhance-nav="false"
                                    draggable="false"
-                                   aria-label="Maak @playlistTitle se speellys showcase oop">
+                                   aria-label="Maak @playlistTitle se speellys oop">
                                     <span class="story-carousel-cover luister-speellyste-cover">
                                         <img class="story-carousel-image luister-speellyste-image"
                                              src="@playlistImagePath"
@@ -636,6 +674,10 @@ else
                                         </span>
                                     </span>
                                     <h3>@playlistTitle</h3>
+                                    @if (personalSection is not null)
+                                    {
+                                        <small>@(playlist.Stories.Count == 1 ? "1 storie" : $"{playlist.Stories.Count} stories")</small>
+                                    }
                                 </a>
                             </article>
                         }
@@ -891,6 +933,12 @@ else
         FilteredLuisterPlaylists = LuisterPlaylists
             .Select(playlist =>
             {
+                if (playlist.SystemKey == StoryPlaylist.MyStoriesSystemKey)
+                {
+                    if (playlist.Title.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase)) return playlist;
+                    var matching = playlist.PersonalPlaylists.Where(p => p.Title.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    return matching.Length == 0 ? null : playlist with { PersonalPlaylists = matching };
+                }
                 var matchingStories = playlist.Stories
                     .Where(story => story.Title.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
                     .ToArray();

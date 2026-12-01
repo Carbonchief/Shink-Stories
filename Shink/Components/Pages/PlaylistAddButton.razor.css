@@ -1,0 +1,24 @@
+.playlist-add {
+    grid-area: 1 / 1;
+    place-self: end;
+    z-index: 5;
+    width: 44px;
+    height: 44px;
+    margin: 0 6px 6px 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: rgb(255 255 255 / 90%);
+    opacity: .88;
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+.playlist-add i {
+    line-height: 1;
+    text-shadow: 0 2px 8px rgb(0 0 0 / 95%);
+}
+.playlist-add:hover, .playlist-add:focus-visible { opacity: 1; }
+.playlist-add:focus-visible { outline: 3px solid white; outline-offset: 2px; }

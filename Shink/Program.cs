@@ -4213,45 +4213,29 @@ app.MapGet("/api/mobile/luister", async (
     IStoryCatalogService storyCatalogService,
     ISubscriptionLedgerService subscriptionLedgerService,
     IStoryFavoriteService storyFavoriteService,
+    ISubscriberPlaylistService subscriberPlaylists,
     Guid? visitId,
     bool compact = false) =>
 {
     var signedInEmail = GetSignedInEmail(httpContext.User);
+    httpContext.Response.Headers.CacheControl = "private, no-store";
+    var personalSectionTask = SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(storyCatalogService, subscriberPlaylists,
+        httpContext.User, httpContext.RequestAborted, coversOnly: compact);
     var accessTask = ResolveMobileStoryAccessAsync(httpContext, subscriptionLedgerService);
     var favoriteSlugsTask = !string.IsNullOrWhiteSpace(signedInEmail)
         ? storyFavoriteService.GetFavoriteStorySlugsAsync(signedInEmail, cancellationToken: httpContext.RequestAborted)
         : Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
     var playlistsTask = storyCatalogService.GetLuisterPlaylistsAsync(signedInEmail, httpContext.RequestAborted);
 
-    await Task.WhenAll(accessTask, favoriteSlugsTask, playlistsTask);
+    await Task.WhenAll(accessTask, favoriteSlugsTask, playlistsTask, personalSectionTask);
 
     var access = await accessTask;
     var favoriteSlugs = await favoriteSlugsTask;
     var favoriteSet = favoriteSlugs.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     var playlists = await playlistsTask;
-    MobileStorySummaryResponse MapStory(StoryItem story) =>
-        BuildMobileStorySummary(
-            httpContext,
-            story,
-            source: "luister",
-            isLocked: !access.CanPlay(story),
-            isFavorite: favoriteSet.Contains(story.Slug));
-
     MobilePlaylistResponse MapPlaylist(StoryPlaylist playlist) =>
-        new(
-            Slug: playlist.Slug,
-            Title: playlist.Title,
-            Description: playlist.Description,
-            ArtworkUrl: BuildMobilePlaylistArtworkUri(httpContext, playlist),
-            BackdropUrl: BuildMobilePlaylistBackdropUri(httpContext, playlist),
-            Stories: playlist.Stories.Select(MapStory).ToArray(),
-            ShowShowcaseImageOnLuisterPage: playlist.ShowShowcaseImageOnLuisterPage,
-            ShowcaseStory: playlist.PreferredStory is null ? null : MapStory(playlist.PreferredStory),
-            LogoUrl: BuildMobilePlaylistLogoUri(httpContext, playlist),
-            BackgroundStartColorHex: playlist.AccentColorHex,
-            BackgroundEndColorHex: playlist.AccentColorEndHex ?? playlist.AccentColorHex,
-            FontColorHex: playlist.FontColorHex);
+        BuildMobilePlaylistResponse(httpContext, playlist, access, favoriteSet);
 
     var displayPlaylists = playlists
         .Where(playlist => !IsMobileSpeellysteSystemPlaylist(playlist))
@@ -4286,6 +4270,12 @@ app.MapGet("/api/mobile/luister", async (
             SortOrder: speellysteConfig?.SortOrder ?? int.MinValue,
             Playlist: null,
             Playlists: speellystePlaylists));
+    }
+
+    if (await personalSectionTask is { } personal)
+    {
+        sections.Add(new MobileLuisterSectionResponse(StoryPlaylist.MyStoriesSystemKey, personal.Title, personal.SortOrder, null,
+            personal.PersonalPlaylists.Select(child => MapPlaylist(child) with { PersonalPlaylistId = child.PlaylistId }).ToArray()));
     }
 
     var orderedSections = sections
@@ -4351,13 +4341,44 @@ mobileLibrary.MapGet("", async (HttpContext http, IStoryCatalogService catalog,
     });
 });
 
+mobileLibrary.MapGet("/playlists", async (HttpContext http, ISubscriberPlaylistService playlists) =>
+{
+    var result = await playlists.GetPlaylistsAsync(cancellationToken: http.RequestAborted, requestUser: http.User);
+    return result.IsSuccess ? Results.Ok(result.Playlists) : Results.BadRequest(new { message = result.ErrorMessage });
+});
+
+mobileLibrary.MapGet("/playlists/{id:guid}", async (Guid id, HttpContext http, ISubscriberPlaylistService playlists,
+    IStoryCatalogService catalog, ISubscriptionLedgerService ledger, IStoryFavoriteService favorites) =>
+{
+    var token = http.RequestAborted;
+    var result = await playlists.GetPlaylistsAsync(id, token, http.User);
+    if (!result.IsSuccess) return Results.BadRequest(new { message = result.ErrorMessage });
+    if (result.Playlists.SingleOrDefault(p => p.PlaylistId == id) is not { } saved)
+        return Results.Ok(new { playlist = (MobilePlaylistResponse?)null });
+
+    var stories = catalog.GetLuisterStoriesAsync(token);
+    var access = ResolveMobileStoryAccessAsync(http, ledger);
+    var favoriteSlugs = favorites.GetFavoriteStorySlugsAsync(GetSignedInEmail(http.User)!, cancellationToken: token);
+    await Task.WhenAll(stories, access, favoriteSlugs);
+    var playlist = SubscriberPlaylistPlayback.BuildPlaylist(saved, await stories);
+    var detail = BuildMobilePlaylistResponse(http, playlist, await access,
+        (await favoriteSlugs).ToHashSet(StringComparer.OrdinalIgnoreCase)) with { PersonalPlaylistId = id };
+    return Results.Ok(new { playlist = detail });
+});
+
+mobileLibrary.MapPost("/playlists/{id:guid}/stories/{slug}", async (Guid id, string slug, HttpContext http, ISubscriberPlaylistService playlists) =>
+{
+    var result = await playlists.AppendStoryAsync(id, slug, http.RequestAborted, http.User);
+    return result.IsSuccess ? Results.Ok(result) : Results.BadRequest(new { message = result.ErrorMessage });
+});
+
 mobileLibrary.MapPost("/playlists", async (HttpContext http, MobilePersonalPlaylistRequest request, ISubscriberPlaylistService playlists) =>
 {
     if (request.Title is null || request.StorySlugs is null || request.StorySlugs.Any(string.IsNullOrWhiteSpace))
         return Results.BadRequest(new { message = "Ongeldige speellys." });
 
     var result = await playlists.SavePlaylistAsync(request.PlaylistId, request.Title, request.StorySlugs,
-        http.RequestAborted, http.User);
+        http.RequestAborted, http.User, request.ExpectedRevision);
     return result.IsSuccess ? Results.Ok(result.Playlist) : Results.BadRequest(new { message = result.ErrorMessage });
 });
 
@@ -8234,6 +8255,32 @@ static string ToMobileMediaUri(HttpContext httpContext, string? pathOrUrl)
     return ToAbsoluteUri(httpContext, trimmedPathOrUrl);
 }
 
+static MobilePlaylistResponse BuildMobilePlaylistResponse(HttpContext httpContext, StoryPlaylist playlist,
+    MobileStoryAccess access, IReadOnlySet<string> favoriteSet)
+{
+    MobileStorySummaryResponse MapStory(StoryItem story) =>
+        BuildMobileStorySummary(
+            httpContext,
+            story,
+            source: "luister",
+            isLocked: !access.CanPlay(story),
+            isFavorite: favoriteSet.Contains(story.Slug));
+
+    return new(
+        Slug: playlist.Slug,
+        Title: playlist.Title,
+        Description: playlist.Description,
+        ArtworkUrl: BuildMobilePlaylistArtworkUri(httpContext, playlist),
+        BackdropUrl: BuildMobilePlaylistBackdropUri(httpContext, playlist),
+        Stories: playlist.Stories.Select(MapStory).ToArray(),
+        ShowShowcaseImageOnLuisterPage: playlist.ShowShowcaseImageOnLuisterPage,
+        ShowcaseStory: playlist.PreferredStory is null ? null : MapStory(playlist.PreferredStory),
+        LogoUrl: BuildMobilePlaylistLogoUri(httpContext, playlist),
+        BackgroundStartColorHex: playlist.AccentColorHex,
+        BackgroundEndColorHex: playlist.AccentColorEndHex ?? playlist.AccentColorHex,
+        FontColorHex: playlist.FontColorHex);
+}
+
 static string BuildMobilePlaylistArtworkUri(HttpContext httpContext, StoryPlaylist playlist)
 {
     var candidates = new[]
@@ -8755,7 +8802,7 @@ sealed record WinkelAddressSuggestion(
     string? Suburb,
     string? City,
     string? PostalCode);
-sealed record MobilePersonalPlaylistRequest(Guid? PlaylistId, string? Title, IReadOnlyList<string>? StorySlugs);
+sealed record MobilePersonalPlaylistRequest(Guid? PlaylistId, string? Title, IReadOnlyList<string>? StorySlugs, string? ExpectedRevision = null);
 sealed record MobileFavoriteMutationRequest(bool IsFavorite, string? Source, string? PlaylistSlug);
 sealed record MobileGoogleAuthCompleteRequest(string? Token, bool MarketingConsent = false);
 sealed record MobileGoogleAuthCompleteResponse(string Message, MobileSessionResponse Session, bool RequiresAvatarSelection = false);
@@ -8848,7 +8895,8 @@ sealed record MobilePlaylistResponse(
     string? LogoUrl,
     string? BackgroundStartColorHex,
     string? BackgroundEndColorHex,
-    string? FontColorHex);
+    string? FontColorHex,
+    Guid? PersonalPlaylistId = null);
 sealed record MobileLuisterResponse(
     bool HasPaidSubscription,
     IReadOnlyList<MobilePlaylistResponse> Playlists,

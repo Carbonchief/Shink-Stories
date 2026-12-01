@@ -213,7 +213,7 @@ internal sealed class PersonalPlaylistEditorPage : ContentPage
 
     private Task SaveAsync() => CommitAsync(async () =>
     {
-        var saved = await _api.SavePersonalPlaylistAsync(_playlist?.PlaylistId, _name.Text.Trim(), _selected.ToArray(), CancellationToken.None);
+        var saved = await _api.SavePersonalPlaylistAsync(_playlist?.PlaylistId, _name.Text.Trim(), _selected.ToArray(), CancellationToken.None, _playlist?.Revision);
         if (saved is null) throw new InvalidOperationException("Ons kon nie jou speellys stoor nie.");
     });
 

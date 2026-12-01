@@ -17,7 +17,8 @@ public partial class MyPlaylists
     private string? LoadError { get; set; }
     private string? OperationError { get; set; }
     private string? Message { get; set; }
-    private Guid? EditingId { get; set; }
+    private SubscriberPlaylist? EditingPlaylist { get; set; }
+    private Guid? EditingId => EditingPlaylist?.PlaylistId;
     private Guid? DeleteId { get; set; }
     private PlaylistDraft? Draft { get; set; }
     private List<string> SelectedSlugs { get; set; } = [];
@@ -50,7 +51,7 @@ public partial class MyPlaylists
 
     private void CreatePlaylist()
     {
-        EditingId = null;
+        EditingPlaylist = null;
         Draft = new();
         SelectedSlugs = [];
         ResetEditorFeedback();
@@ -58,7 +59,7 @@ public partial class MyPlaylists
 
     private void EditPlaylist(SubscriberPlaylist playlist)
     {
-        EditingId = playlist.PlaylistId;
+        EditingPlaylist = playlist;
         Draft = new() { Title = playlist.Title };
         SelectedSlugs = playlist.StorySlugs.ToList();
         ResetEditorFeedback();
@@ -75,7 +76,7 @@ public partial class MyPlaylists
     private void CloseEditor()
     {
         Draft = null;
-        EditingId = null;
+        EditingPlaylist = null;
         OperationError = null;
     }
 
@@ -103,7 +104,7 @@ public partial class MyPlaylists
         OperationError = null;
         try
         {
-            var result = await PlaylistService.SavePlaylistAsync(EditingId, Draft.Title, SelectedSlugs.ToArray(), _lifetime.Token);
+            var result = await PlaylistService.SavePlaylistAsync(EditingId, Draft.Title, SelectedSlugs.ToArray(), _lifetime.Token, expectedRevision: EditingPlaylist?.Revision);
             if (result.IsSuccess && result.Playlist is { } saved)
             {
                 Playlists.RemoveAll(playlist => playlist.PlaylistId == saved.PlaylistId);

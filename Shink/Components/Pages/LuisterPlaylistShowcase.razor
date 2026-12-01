@@ -115,7 +115,8 @@ else
             {
                 <section class="playlist-showcase-feature" aria-label="Showcase storie">
                     <article class="@GetFeatureCardClass(ShowcaseStory)">
-                        <div class="playlist-showcase-feature-shell">
+                        <div class="playlist-showcase-feature-shell playlist-action-layout">
+                            <PlaylistAddButton Story="ShowcaseStory" Selected="SelectPlaylistStory" />
                             <a class="playlist-showcase-feature-link"
                                href="@BuildStoryHref(ShowcaseStory)"
                                @onclick="() => HandleStoryCardClickAsync(ShowcaseStory)"
@@ -163,7 +164,8 @@ else
                         var isHighlighted = string.Equals(story.Slug, EffectiveHighlightStorySlug, StringComparison.OrdinalIgnoreCase);
 
                         <article class="@GetStoryCardClass(story, isHighlighted)" role="listitem">
-                            <div class="playlist-showcase-card-shell">
+                            <div class="playlist-showcase-card-shell playlist-action-layout">
+                                <PlaylistAddButton Story="story" Selected="SelectPlaylistStory" />
                                 <a class="playlist-showcase-card-link"
                                    href="@BuildStoryHref(story)"
                                    @onclick="() => HandleStoryCardClickAsync(story)"
@@ -211,7 +213,15 @@ else
                   SignInHref="@StoryAccessPopupSignInHref"
                   OnClose="CloseStoryAccessPopupAsync" />
 
+@if (_playlistStory is not null)
+{
+    <PlaylistAddDialog Story="_playlistStory" SignedIn="@(!string.IsNullOrWhiteSpace(SignedInEmail))" Closed="() => _playlistStory = null" />
+}
+
 @code {
+    private StoryItem? _playlistStory;
+    private void SelectPlaylistStory(StoryItem story) => _playlistStory ??= story;
+
     [Parameter]
     public string? PlaylistSlug { get; set; }
 

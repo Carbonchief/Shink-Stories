@@ -488,12 +488,39 @@ public sealed class MobileApiClient
     public Task<MobileStoryLibrary?> GetMyStoriesAsync(CancellationToken cancellationToken) =>
         GetAsync<MobileStoryLibrary>("/api/mobile/my-stories", cancellationToken);
 
+    public Task<MobilePersonalPlaylist[]?> GetPersonalPlaylistsAsync(CancellationToken cancellationToken) =>
+        GetAsync<MobilePersonalPlaylist[]>("/api/mobile/my-stories/playlists", cancellationToken);
+
+    private sealed record PersonalPlaylistDetail(MobilePlaylist? Playlist);
+
+    public async Task<MobilePlaylist?> GetPersonalPlaylistAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var session = _sessionState.Current;
+        if (!session.IsSignedIn) return null;
+        var detail = await GetAsync<PersonalPlaylistDetail>($"/api/mobile/my-stories/playlists/{id:D}", cancellationToken);
+        return MobileStoryAccessRefresh.HasSameAccess(session, _sessionState.Current) ? detail?.Playlist : null;
+    }
+
+    private long _personalPlaylistVersion;
+    public long PersonalPlaylistVersion => Interlocked.Read(ref _personalPlaylistVersion);
+
+    private async Task<T?> TrackPlaylistChangeAsync<T>(Task<T?> operation) where T : class
+    {
+        var result = await operation;
+        // A successful delete returns HTTP 204 and has no result body.
+        Interlocked.Increment(ref _personalPlaylistVersion);
+        return result;
+    }
+
+    public Task<MobilePlaylistAppendResult?> AppendPlaylistStoryAsync(Guid playlistId, string slug, CancellationToken cancellationToken) =>
+        TrackPlaylistChangeAsync(PostAsync<MobilePlaylistAppendResult>($"/api/mobile/my-stories/playlists/{playlistId:D}/stories/{Uri.EscapeDataString(slug)}", new { }, cancellationToken));
+
     public Task<MobilePersonalPlaylist?> SavePersonalPlaylistAsync(Guid? playlistId, string title,
-        IReadOnlyList<string> storySlugs, CancellationToken cancellationToken) =>
-        PostAsync<MobilePersonalPlaylist>("/api/mobile/my-stories/playlists", new { playlistId, title, storySlugs }, cancellationToken);
+        IReadOnlyList<string> storySlugs, CancellationToken cancellationToken, string? expectedRevision = null) =>
+        TrackPlaylistChangeAsync(PostAsync<MobilePersonalPlaylist>("/api/mobile/my-stories/playlists", new { playlistId, title, storySlugs, expectedRevision }, cancellationToken));
 
     public Task DeletePersonalPlaylistAsync(Guid playlistId, CancellationToken cancellationToken) =>
-        PostAsync<object>($"/api/mobile/my-stories/playlists/{playlistId:D}/delete", new { }, cancellationToken);
+        TrackPlaylistChangeAsync(PostAsync<object>($"/api/mobile/my-stories/playlists/{playlistId:D}/delete", new { }, cancellationToken));
 
     public async Task<MobileLuisterResponse?> GetLuisterAsync(CancellationToken cancellationToken = default, Guid? visitId = null)
     {

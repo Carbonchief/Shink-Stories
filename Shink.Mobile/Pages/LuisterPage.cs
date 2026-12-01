@@ -86,6 +86,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private bool _isLoadingFeed;
     private string? _loadErrorMessage;
     private bool _hasLoaded;
+    private long _loadedPlaylistVersion;
+    private string? _personalSectionOwner;
     private bool _isPageActive;
     private bool _isPageActivityReady;
     private bool _isSearchVisible;
@@ -467,6 +469,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
 
         _isPageActive = true;
+        RemoveOtherListenersPlaylists(_sessionState.Current);
         BeginLuisterVisit();
         _isPageActivityReady = false;
         _pageActivityCancellation?.Cancel();
@@ -478,6 +481,10 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         if (!_hasLoaded)
         {
             await LoadAsync();
+        }
+        else if (_loadedPlaylistVersion != _apiClient.PersonalPlaylistVersion)
+        {
+            await LoadAsync(forceRefresh: true);
         }
         else
         {
@@ -607,6 +614,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 return;
             }
 
+            RemoveOtherListenersPlaylists(session);
             if (!session.IsSignedIn)
             {
                 _notificationPage = null;
@@ -669,6 +677,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             }
             await _apiClient.GetSessionAsync(cancellationToken);
             var requestedSession = _sessionState.Current;
+            var playlistVersion = _apiClient.PersonalPlaylistVersion;
             var response = await _apiClient.GetLuisterAsync(cancellationToken, _luisterVisitId);
             if (cancellationToken.IsCancellationRequested || !_isPageActive)
             {
@@ -694,6 +703,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             {
                 return;
             }
+            _loadedPlaylistVersion = playlistVersion;
             ApplyLuisterResponse(response);
             _accessRefresh.MarkRefreshed(requestedSession);
             await MainThread.InvokeOnMainThreadAsync(() =>
@@ -774,8 +784,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         try
         {
+            var requestedSession = _sessionState.Current;
             var cachedResponse = await _apiClient.GetCachedLuisterAsync(cancellationToken);
-            if (cachedResponse is null || cancellationToken.IsCancellationRequested || !_isPageActive)
+            if (!MobileStoryAccessRefresh.HasSameAccess(requestedSession, _sessionState.Current) || cachedResponse is null || cancellationToken.IsCancellationRequested || !_isPageActive)
             {
                 return false;
             }
@@ -807,9 +818,19 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         _firstVisitCatalogue = response.FirstGratisVisitId == _luisterVisitId ? response : null;
         var sections = response.GetSectionsForVisit(_luisterVisitId);
+        _personalSectionOwner = _sessionState.Current.Email;
         _sections = ApplyCurrentFavoriteState(sections);
         _loadErrorMessage = null;
         _hasLoaded = true;
+    }
+
+    private void RemoveOtherListenersPlaylists(MobileSession session)
+    {
+        if (session.IsSignedIn && string.Equals(session.Email, _personalSectionOwner, StringComparison.OrdinalIgnoreCase)) return;
+        if (!_sections.Any(IsMyStoriesSection)) return;
+        _sections = _sections.Where(section => !IsMyStoriesSection(section)).ToArray();
+        _firstVisitCatalogue = null;
+        RenderPlaylistContent();
     }
 
     private async Task RefreshVisibleStateAfterNavigationAsync(CancellationToken cancellationToken)
@@ -1185,7 +1206,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         foreach (var section in filteredSections)
         {
-            if (IsSpeellysteSection(section))
+            if (IsPlaylistCarousel(section))
             {
                 nextItems.Add(LuisterFeedItem.PlaylistShowcase(section));
                 continue;
@@ -1463,7 +1484,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         };
 
     private View BuildPlaylistShowcase(MobileLuisterSection section) =>
-        BuildPlaylistShowcase(section.Title, section.Playlists);
+        BuildPlaylistShowcase(section.Title, section.Playlists, centerHeading: IsMyStoriesSection(section));
 
     private void ReplaceFeedItems(IReadOnlyList<LuisterFeedItem> nextItems)
     {
@@ -2163,11 +2184,14 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         return accountButton;
     }
 
-    private View BuildPlaylistShowcase(string title, IReadOnlyList<MobilePlaylist> playlists)
+    private View BuildPlaylistShowcase(string title, IReadOnlyList<MobilePlaylist> playlists, bool centerHeading = false)
     {
         var section = new VerticalStackLayout { Spacing = 10 };
         MobileResponsiveLayout.ApplyCenteredContent(section, Width, 1100);
-        section.Children.Add(PageHelpers.BuildSectionTitle(string.IsNullOrWhiteSpace(title) ? "Speellyste" : title));
+        var heading = PageHelpers.BuildSectionTitle(string.IsNullOrWhiteSpace(title) ? "Speellyste" : title);
+        if (centerHeading)
+            heading.HorizontalTextAlignment = TextAlignment.Center;
+        section.Children.Add(heading);
 
         section.Children.Add(BuildHorizontalCarousel(
             playlists,
@@ -2215,6 +2239,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                     {
                         Text = playlist.Title,
                         FontSize = 17,
+                        HorizontalTextAlignment = playlist.PersonalPlaylistId.HasValue ? TextAlignment.Center : TextAlignment.Start,
                         TextColor = Color.FromArgb("#1B2231"),
                         TextDecorations = TextDecorations.Underline,
                         MaxLines = 2,
@@ -2340,7 +2365,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 Children =
                 {
                     image,
-                    BuildFavoriteOverlay(story)
+                    BuildFavoriteOverlay(story),
+                    new PlaylistAddButton(this, _apiClient, _sessionState, story)
                 }
             }
         };
@@ -2470,6 +2496,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         private readonly ProgressiveCachedImage _image;
         private readonly Label _title;
         private readonly Button _favoriteButton;
+        private readonly PlaylistAddButton _playlistButton;
         private readonly Border _cover;
         private readonly VerticalStackLayout _showcase;
         private MobilePlaylist? _playlist;
@@ -2499,6 +2526,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 LineBreakMode = LineBreakMode.TailTruncation,
                 LineHeight = 1.2
             };
+            _playlistButton = new PlaylistAddButton(owner, owner._apiClient, owner._sessionState);
             _favoriteButton = MobileFavoriteHeart.CreateButton(false, 25);
             ConfigureFavoriteOverlayTarget(_favoriteButton);
             _favoriteButton.AutomationId = "favorite-playlist-showcase";
@@ -2528,7 +2556,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                     Children =
                     {
                         _image,
-                        _favoriteButton
+                        _favoriteButton,
+                        _playlistButton
                     }
                 }
             };
@@ -2550,6 +2579,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         {
             _playlist = playlist;
             _story = _owner.ResolveCurrentFavoriteState(story);
+            _playlistButton.Bind(_story);
             var imageKey = $"{story.ImageUrl}|{story.ThumbnailUrl}";
             if (!string.Equals(_imageKey, imageKey, StringComparison.Ordinal))
             {
@@ -2591,6 +2621,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         {
             _playlist = null;
             _story = null;
+            _playlistButton.Bind(null);
             _imageKey = null;
             _image.Request = null;
         }
@@ -2621,6 +2652,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         private readonly ProgressiveCachedImage _artwork;
         private readonly Label _title;
         private readonly Button _favoriteButton;
+        private readonly PlaylistAddButton _playlistButton;
         private readonly Button _downloadButton;
         private readonly Border _cover;
         private readonly Label _rankBadge;
@@ -2652,6 +2684,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 LineBreakMode = LineBreakMode.TailTruncation,
                 LineHeight = 1.16
             };
+            _playlistButton = new PlaylistAddButton(owner, owner._apiClient, owner._sessionState);
             _favoriteButton = MobileFavoriteHeart.CreateButton(false, 25);
             ConfigureFavoriteOverlayTarget(_favoriteButton);
             _favoriteButton.AutomationId = "favorite-carousel-story";
@@ -2689,7 +2722,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                     {
                         _artwork,
                         _favoriteButton,
-                        _downloadButton
+                        _downloadButton,
+                        _playlistButton
                     }
                 }
             };
@@ -2730,6 +2764,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             {
                 _playlist = null;
                 _story = null;
+                _playlistButton.Bind(null);
                 _imageKey = null;
                 _artwork.Request = null;
                 ApplyDownloadOverlayState(_downloadButton, OfflineDownloadState.NotDownloaded, null);
@@ -2740,6 +2775,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             IsVisible = true;
             _playlist = item.Playlist;
             _story = _owner.ResolveCurrentFavoriteState(item.Story);
+            _playlistButton.Bind(_story);
             var imageKey = $"{item.Story.ImageUrl}|{item.Story.ThumbnailUrl}";
             if (!string.Equals(_imageKey, imageKey, StringComparison.Ordinal))
             {
@@ -2868,7 +2904,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             {
                 artwork,
                 BuildFavoriteOverlay(story),
-                BuildDownloadOverlay(story)
+                BuildDownloadOverlay(story),
+                new PlaylistAddButton(this, _apiClient, _sessionState, story)
             }
         };
 
@@ -3375,8 +3412,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         return sections
             .Select(section =>
             {
-                if (IsSpeellysteSection(section))
+                if (IsPlaylistCarousel(section))
                 {
+                    if (IsMyStoriesSection(section))
+                        return ContainsNormalized(section.Title, normalizedQuery) ? section : section with
+                        {
+                            Playlists = section.Playlists.Where(p => ContainsNormalized(p.Title, normalizedQuery)).ToArray()
+                        };
                     var filteredPlaylists = FilterPlaylists(section.Playlists, normalizedQuery).ToArray();
                     return section with { Playlists = filteredPlaylists };
                 }
@@ -3427,8 +3469,14 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private static bool IsSpeellysteSection(MobileLuisterSection section) =>
         string.Equals(section.Kind, "speellyste", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsMyStoriesSection(MobileLuisterSection section) =>
+        string.Equals(section.Kind, "my-stories", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPlaylistCarousel(MobileLuisterSection section) =>
+        IsSpeellysteSection(section) || IsMyStoriesSection(section);
+
     private static bool SectionHasContent(MobileLuisterSection section) =>
-        IsSpeellysteSection(section)
+        IsPlaylistCarousel(section)
             ? section.Playlists.Count > 0
             : section.Playlist is not null;
 
@@ -3564,7 +3612,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         // cards from row one before it even reached row two.
         foreach (var section in visibleSections)
         {
-            if (IsSpeellysteSection(section))
+            if (IsPlaylistCarousel(section))
             {
                 foreach (var playlist in section.Playlists.Take(InitialCarouselWarmupItemCount))
                 {
@@ -3595,7 +3643,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         // its immediately visible artwork ready.
         foreach (var section in visibleSections)
         {
-            if (IsSpeellysteSection(section))
+            if (IsPlaylistCarousel(section))
             {
                 foreach (var playlist in section.Playlists
                              .Skip(InitialCarouselWarmupItemCount)
@@ -3628,7 +3676,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         foreach (var section in _sections)
         {
-            if (IsSpeellysteSection(section))
+            if (IsPlaylistCarousel(section))
             {
                 foreach (var playlist in section.Playlists)
                 {
@@ -3667,6 +3715,15 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private Task OpenPlaylistAsync(MobilePlaylist selectedPlaylist) =>
         _navigationGate.RunAsync(async () =>
         {
+            if (selectedPlaylist.PersonalPlaylistId is { } id)
+            {
+                var detail = await LoadOwnedPlaylistAsync(id);
+                if (detail is null) return;
+                await Shell.Current.GoToAsync(nameof(PlaylistDetailPage),
+                    new ShellNavigationQueryParameters { ["playlist"] = detail });
+                return;
+            }
+
             // A filtered carousel can contain only the stories that matched the search.
             var playlist = EnumerateLuisterPlaylists().FirstOrDefault(candidate =>
                 string.Equals(candidate.Slug, selectedPlaylist.Slug, StringComparison.OrdinalIgnoreCase)) ?? selectedPlaylist;
@@ -3688,17 +3745,55 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 });
         });
 
+    private async Task<MobilePlaylist?> LoadOwnedPlaylistAsync(Guid id)
+    {
+        var session = _sessionState.Current;
+        if (!session.IsSignedIn || !string.Equals(_personalSectionOwner, session.Email, StringComparison.OrdinalIgnoreCase)) return null;
+        var token = _pageActivityCancellation?.Token ?? default;
+        try
+        {
+            var playlist = await _apiClient.GetPersonalPlaylistAsync(id, token);
+            if (token.IsCancellationRequested || !MobileStoryAccessRefresh.HasSameAccess(session, _sessionState.Current)) return null;
+            if (playlist is null)
+                await DisplayAlertAsync("Speellys", "Hierdie speellys is nie meer beskikbaar nie.", "Reg so");
+            return playlist;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (Exception ex)
+        {
+            _analytics.TrackRecoverableFailure(ex, "personal_playlist_load_failed");
+            if (!token.IsCancellationRequested)
+                await DisplayAlertAsync("Speellys", "Ons kon nie die speellys laai nie. Probeer asseblief weer.", "Reg so");
+            return null;
+        }
+    }
+
+    private async Task<(MobileStorySummary Story, MobilePlaylist? Playlist)?> ResolveContinuePlaybackAsync(ContinueListeningItem item)
+    {
+        var cached = ResolveContinueListeningStory(item);
+        if (cached is { } resolved)
+            return (resolved.Story, resolved.Playlist);
+
+        var fallback = ToMobileStorySummary(item);
+        if (_storyPlaybackSession.IsCurrentStory(fallback) || !Guid.TryParse(item.PlaylistSlug, out var id) ||
+            !EnumerateLuisterPlaylists().Any(p => p.PersonalPlaylistId == id))
+            return (fallback, null);
+
+        var playlist = await LoadOwnedPlaylistAsync(id);
+        if (playlist is null) return null;
+        var story = playlist.Stories.FirstOrDefault(s => StoryMatchesContinueItem(s, item));
+        return story is null ? (fallback, null) : (story, playlist);
+    }
+
     private async Task OpenContinueListeningAsync(ContinueListeningItem item)
     {
         await _navigationGate.RunAsync(async () =>
         {
-            var resolvedStory = ResolveContinueListeningStory(item);
-            var story = resolvedStory is { } resolved
-                ? MergeContinueListeningMetadata(resolved.Story, item)
-                : ToMobileStorySummary(item);
+            if (await ResolveContinuePlaybackAsync(item) is not { } resolvedStory) return;
+            var story = MergeContinueListeningMetadata(resolvedStory.Story, item);
             var queue = _storyPlaybackSession.IsCurrentStory(story)
                 ? _storyPlaybackSession.Current!.PlaybackQueue
-                : PlaylistPlaybackState.ForStory(resolvedStory?.Playlist, story, item.AutoplayEnabled);
+                : PlaylistPlaybackState.ForStory(resolvedStory.Playlist, story, item.AutoplayEnabled);
             await OpenPlaylistStoryCoreAsync(story, queue);
         });
     }
@@ -3707,10 +3802,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         await _navigationGate.RunAsync(async () =>
         {
-            var resolvedStory = ResolveContinueListeningStory(item);
-            var story = resolvedStory is { } resolved
-                ? MergeContinueListeningMetadata(resolved.Story, item)
-                : ToMobileStorySummary(item);
+            if (await ResolveContinuePlaybackAsync(item) is not { } resolvedStory) return;
+            var story = MergeContinueListeningMetadata(resolvedStory.Story, item);
 
             if (_storyPlaybackSession.IsCurrentStory(story))
             {
@@ -3746,7 +3839,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 }
 
                 var playbackStory = MergeContinueListeningMetadata(detail.Story, item);
-                var playlist = resolvedStory?.Playlist;
+                var playlist = resolvedStory.Playlist;
                 var queue = PlaylistPlaybackState.ForStory(playlist, playbackStory, item.AutoplayEnabled);
 
                 var playbackUrl = await _apiClient.PrepareAudioPlaybackSourceAsync(

@@ -1412,7 +1412,7 @@
                                            Value="@context.ShowOnHome"
                                            ValueChanged="@(value => TogglePlaylistHomeAsync(context, value))"
                                            Color="Color.Success"
-                                           Disabled="@(IsSpeellysteSystemPlaylist(context) || IsSavingPlaylistsOrder || IsSavingPlaylist || TogglingPlaylistIds.Contains(context.PlaylistId))"
+                                           Disabled="@(IsMyStoriesSection(context) || IsSpeellysteSystemPlaylist(context) || IsSavingPlaylistsOrder || IsSavingPlaylist || TogglingPlaylistIds.Contains(context.PlaylistId))"
                                            aria-label="@BuildPlaylistHomeToggleTooltip(context)" />
                             </MudTooltip>
                         </div>
@@ -1424,7 +1424,7 @@
                                            Value="@context.ShowShowcaseImageOnLuisterPage"
                                            ValueChanged="@(value => TogglePlaylistShowcaseOnLuisterAsync(context, value))"
                                            Color="Color.Success"
-                                           Disabled="@(IsSpeellysteSystemPlaylist(context) || IsSavingPlaylistsOrder || IsSavingPlaylist || TogglingPlaylistIds.Contains(context.PlaylistId))"
+                                           Disabled="@(IsMyStoriesSection(context) || IsSpeellysteSystemPlaylist(context) || IsSavingPlaylistsOrder || IsSavingPlaylist || TogglingPlaylistIds.Contains(context.PlaylistId))"
                                            aria-label="@BuildPlaylistShowcaseToggleTooltip(context)" />
                             </MudTooltip>
                         </div>
@@ -6957,6 +6957,13 @@
             return;
         }
 
+        if (IsMyStoriesSection(args.Item))
+        {
+            SetStatus(T("Elke luisteraar sien hul eie speellyste hier sodra hulle een skep. Gebruik Aktief en Posisie om dié afdeling te beheer.",
+                "Listeners see their own playlists here once they create one. Use Active and Position to manage this section."));
+            return;
+        }
+
         if (IsSpeellysteSystemPlaylist(args.Item))
         {
             SetStatus(BuildSpeellysteSystemPlaylistNotice());
@@ -8829,6 +8836,8 @@
             return T("Speellyste (Sisteem)", "Speellyste section (System)");
         }
 
+        if (IsMyStoriesSection(playlist)) return T("My Stories (Sisteem)", "My Stories (System)");
+
         return playlist.IsSystemPlaylist
             ? $"{playlist.Title} ({T("Sisteem", "System")})"
             : playlist.Title;
@@ -8838,6 +8847,9 @@
         T(
             "Gebruik Posisie om die Speellyste-afdeling te skuif. Gebruik Wysig kaartvolgorde om die volgorde, voorblaaie en uitgeligte playlist te kies.",
             "Use Position to move the Speellyste section. Use Edit card order to choose the order, cover shapes, and featured playlist.");
+
+    private static bool IsMyStoriesSection(AdminPlaylistRecord playlist) =>
+        playlist.IsSystemPlaylist && playlist.SystemKey == StoryPlaylist.MyStoriesSystemKey;
 
     private static bool IsSpeellysteSystemPlaylist(AdminPlaylistRecord playlist) =>
         playlist.IsSystemPlaylist &&
@@ -12045,7 +12057,7 @@
 
     private static string? BuildAdminPlaylistPlayerPath(AdminPlaylistRecord playlist)
     {
-        if (IsSpeellysteSystemPlaylist(playlist))
+        if (IsSpeellysteSystemPlaylist(playlist) || IsMyStoriesSection(playlist))
         {
             return null;
         }

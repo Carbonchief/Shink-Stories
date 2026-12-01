@@ -1,5 +1,6 @@
 using Shink.Mobile.Models;
 using Shink.Mobile.Services;
+using Shink.Shared;
 
 namespace Shink.Mobile.Pages;
 
@@ -115,8 +116,9 @@ public sealed class MyStoriesPage : ContentPage
         else
         {
             var create = ActionButton("Skep ’n speellys", () => EditPlaylistAsync(null, audioStories));
-            create.IsEnabled = library.Playlists.Count < 50;
+            create.IsEnabled = library.Playlists.Count < PersonalPlaylistLimits.MaximumPerAccount;
             _sections.Add(create);
+            if (!create.IsEnabled) _sections.Add(Copy(PersonalPlaylistLimits.LimitMessage, 15));
             foreach (var playlist in library.Playlists)
             {
                 var playback = playlist.ToPlaybackPlaylist(audioStories);

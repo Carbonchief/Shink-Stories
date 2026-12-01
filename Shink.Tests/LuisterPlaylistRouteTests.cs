@@ -213,7 +213,8 @@ public sealed class LuisterPlaylistRouteTests
             RequestedIds.Add(playlistId);
             return Task.FromResult(Result);
         }
-        public Task<SubscriberPlaylistSaveResult> SavePlaylistAsync(Guid? playlistId, string title, IReadOnlyList<string> storySlugs, CancellationToken cancellationToken = default, ClaimsPrincipal? requestUser = null) => throw new InvalidOperationException("Playback must not save.");
+        public Task<SubscriberPlaylistSaveResult> SavePlaylistAsync(Guid? playlistId, string title, IReadOnlyList<string> storySlugs, CancellationToken cancellationToken = default, ClaimsPrincipal? requestUser = null, string? expectedRevision = null) => throw new InvalidOperationException("Playback must not save.");
+        public Task<SubscriberPlaylistAppendResult> AppendStoryAsync(Guid playlistId, string storySlug, CancellationToken cancellationToken = default, ClaimsPrincipal? requestUser = null) => throw new InvalidOperationException("Playback must not append.");
         public Task<bool> DeletePlaylistAsync(Guid playlistId, CancellationToken cancellationToken = default, ClaimsPrincipal? requestUser = null) => throw new InvalidOperationException("Playback must not delete.");
     }
 
@@ -227,6 +228,8 @@ public sealed class LuisterPlaylistRouteTests
             StoryReads++;
             return Task.FromResult<IReadOnlyList<StoryItem>>([Story("alpha"), Story("beta"), Story("locked", "subscriber")]);
         }
+        public Task<StoryPlaylist?> GetMyStoriesConfigurationAsync(CancellationToken cancellationToken = default) => Task.FromResult<StoryPlaylist?>(null);
+
         public Task<IReadOnlyList<StoryPlaylist>> GetLuisterPlaylistsAsync(string? userEmail = null, CancellationToken cancellationToken = default)
         {
             PublicPlaylistReads++;

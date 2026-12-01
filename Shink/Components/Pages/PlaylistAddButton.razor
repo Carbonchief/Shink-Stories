@@ -1,0 +1,20 @@
+@if (SupabaseSubscriberPlaylistService.IsAudioStory(Story))
+{
+    <button @ref="_button" type="button" class="playlist-add" aria-label="Voeg @Story.Title by ’n speellys"
+            aria-haspopup="dialog" title="Voeg by ’n speellys" @onclick="OpenAsync">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public StoryItem Story { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<StoryItem> Selected { get; set; }
+
+    private ElementReference _button;
+
+    private async Task OpenAsync()
+    {
+        await _button.FocusAsync(preventScroll: true);
+        await Selected.InvokeAsync(Story);
+    }
+}

@@ -702,3 +702,15 @@ body.schink-night-mode .playlist-showcase-loading-state {
         animation: none;
     }
 }
+
+/* The button shares the artwork row even when the caption wraps. */
+.playlist-action-layout { display: grid; grid-template-rows: auto auto; }
+.playlist-showcase-feature-shell.playlist-action-layout { row-gap: .8rem; }
+.playlist-showcase-card-shell.playlist-action-layout { row-gap: .55rem; }
+.playlist-action-layout > .playlist-showcase-feature-link,
+.playlist-action-layout > .playlist-showcase-card-link {
+    grid-area: 1 / 1 / span 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: inherit;
+}

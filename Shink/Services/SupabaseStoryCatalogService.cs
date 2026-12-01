@@ -88,6 +88,18 @@ public sealed class SupabaseStoryCatalogService(
         return await BuildPersonalizedPlaylistsAsync(snapshot, normalizedEmail, cancellationToken);
     }
 
+    public async Task<StoryPlaylist?> GetMyStoriesConfigurationAsync(CancellationToken cancellationToken = default)
+    {
+        var snapshot = await GetCatalogSnapshotAsync(cancellationToken);
+        var config = snapshot.PlaylistRows.FirstOrDefault(row => row.IsEnabled && IsMyStoriesRow(row));
+        return config is null ? null : new StoryPlaylist(config.Slug, config.Title, config.Description,
+            config.SortOrder, [], IsSystemPlaylist: true, SystemKey: StoryPlaylist.MyStoriesSystemKey)
+            { PlaylistId = config.PlaylistId };
+    }
+
+    private static bool IsMyStoriesRow(StoryPlaylistRow row) =>
+        row.IsSystemPlaylist && string.Equals(row.SystemKey, StoryPlaylist.MyStoriesSystemKey, StringComparison.OrdinalIgnoreCase);
+
     public async Task<IReadOnlyList<StoryPreviewItem>> GetNewestTop10Async(CancellationToken cancellationToken = default)
     {
         var rows = await GetPublishedRowsAsync(cancellationToken);
@@ -1173,7 +1185,7 @@ public sealed class SupabaseStoryCatalogService(
                      .OrderBy(row => row.SortOrder)
                      .ThenBy(row => row.Title, StringComparer.OrdinalIgnoreCase))
         {
-            if (IsFavouritesSystemPlaylist(playlistRow))
+            if (IsFavouritesSystemPlaylist(playlistRow) || IsMyStoriesRow(playlistRow))
             {
                 continue;
             }

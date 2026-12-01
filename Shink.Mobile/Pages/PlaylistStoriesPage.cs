@@ -428,6 +428,7 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
             imageGrid.Children.Add(BuildLockBadge());
         }
         imageGrid.Children.Add(BuildFavoriteButton(story, topMargin: 8, rightMargin: 8));
+        imageGrid.Children.Add(new PlaylistAddButton(this, _apiClient, _sessionState, story));
 
         var cover = new Border
         {
@@ -477,10 +478,10 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
                 }
             }
         };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenStoryAsync(story);
-        card.GestureRecognizers.Add(tap);
-        SemanticProperties.SetDescription(card, $"Luister na {story.Title}");
+        image.GestureRecognizers.Add(BuildStoryTap(story));
+        SemanticProperties.SetDescription(image, $"Luister na {story.Title}");
+        foreach (var caption in card.Children.OfType<Label>())
+            caption.GestureRecognizers.Add(BuildStoryTap(story));
         return card;
     }
 
@@ -511,7 +512,9 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
             }
         };
 
-        var coverGrid = new Grid { Children = { image, favorite } };
+        var add = new PlaylistAddButton(this, _apiClient, _sessionState);
+        add.BindingContextChanged += (_, _) => add.Bind((add.BindingContext as StoryCardItem)?.Story);
+        var coverGrid = new Grid { Children = { image, favorite, add } };
         var cover = new Border
         {
             BackgroundColor = Color.FromArgb("#0F1116"),
@@ -550,21 +553,26 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
             Children = { cover, title }
         };
         card.SetBinding(WidthRequestProperty, static (PlaylistStoriesPage page) => page.StoryCardWidth, source: this);
+        image.GestureRecognizers.Add(BuildStoryTap());
+        title.GestureRecognizers.Add(BuildStoryTap());
+        return card;
+    }
+
+    private TapGestureRecognizer BuildStoryTap(MobileStorySummary? featuredStory = null)
+    {
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (sender, _) =>
         {
-            if ((sender as BindableObject)?.BindingContext is StoryCardItem item)
-            {
-                await OpenStoryAsync(item.Story);
-            }
+            var story = featuredStory ?? ((sender as View)?.BindingContext as StoryCardItem)?.Story;
+            if (story is not null) await OpenStoryAsync(story);
         };
-        card.GestureRecognizers.Add(tap);
-        return card;
+        return tap;
     }
 
     private static Border BuildLockBadge() =>
         new()
         {
+            InputTransparent = true,
             BackgroundColor = AccentColor,
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 32 },

@@ -86,7 +86,17 @@ public sealed class MobilePlaylistDetailParitySourceTests
         var storyCard = source[storyCardStart..storyCardEnd];
         Assert.DoesNotContain("ActionGlyph", storyCard, StringComparison.Ordinal);
         Assert.DoesNotContain("BuildPlayBadge", storyCard, StringComparison.Ordinal);
-        StringAssert.Contains(storyCard, "var coverGrid = new Grid { Children = { image, favorite } };");
+        StringAssert.Contains(storyCard, "var coverGrid = new Grid { Children = { image, favorite, add } };");
+    }
+
+    [TestMethod]
+    public void EmptyPlaylistInstructionsClearTheFixedBackControl()
+    {
+        var source = File.ReadAllText(FindRepoFile("Shink.Mobile", "Pages", "PlaylistDetailPage.cs"));
+        StringAssert.Contains(source, "RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) }");
+        StringAssert.Contains(source, "layout.Add(BuildFixedBackButtonOverlay(), 0, 0)");
+        StringAssert.Contains(source, "layout.Add(_emptyMessage, 0, 1)");
+        StringAssert.Contains(source, "_emptyMessage.IsVisible = empty");
     }
 
     [TestMethod]

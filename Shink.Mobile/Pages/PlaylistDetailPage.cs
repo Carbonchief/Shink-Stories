@@ -42,6 +42,14 @@ public sealed class PlaylistDetailPage : ContentPage, IQueryAttributable
     private readonly IOfflineStoryDownloadService _offlineDownloadService;
     private readonly ObservableCollection<PlaylistTrackItem> _tracks = [];
     private readonly CollectionView _trackList;
+    private readonly Label _emptyMessage = new()
+    {
+        Margin = new Thickness(24, 16, 24, 24),
+        TextColor = TextColor,
+        FontSize = 17,
+        VerticalOptions = LayoutOptions.Start,
+        IsVisible = false
+    };
     private MobilePlaylist? _playlist;
     private MobileStorySummary? _currentStory;
     private MobileStoryDetailResponse? _currentDetail;
@@ -101,15 +109,16 @@ public sealed class PlaylistDetailPage : ContentPage, IQueryAttributable
             Footer = new BoxView { HeightRequest = 22, BackgroundColor = Colors.Transparent }
         };
 
-        Content = new Grid
+        var layout = new Grid
         {
             SafeAreaEdges = SafeAreaEdges.None,
-            Children =
-            {
-                _trackList,
-                BuildFixedBackButtonOverlay()
-            }
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) }
         };
+        layout.Add(_trackList);
+        Grid.SetRowSpan(_trackList, 2);
+        layout.Add(BuildFixedBackButtonOverlay(), 0, 0);
+        layout.Add(_emptyMessage, 0, 1);
+        Content = layout;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -176,10 +185,7 @@ public sealed class PlaylistDetailPage : ContentPage, IQueryAttributable
     {
         if (current.PersonalPlaylistId is { } id)
         {
-            var library = await _apiClient.GetMyStoriesAsync(token);
-            if (library is null || library.PlaylistError is not null) return null;
-            var saved = library.Playlists.FirstOrDefault(playlist => playlist.PlaylistId == id);
-            return saved?.ToPlaybackPlaylist(library.GetPlaylistCatalog()) ?? current with { Stories = [] };
+            return await _apiClient.GetPersonalPlaylistAsync(id, token) ?? current with { Stories = [] };
         }
 
         var catalogue = await _apiClient.GetLuisterAsync(token);
@@ -224,26 +230,16 @@ public sealed class PlaylistDetailPage : ContentPage, IQueryAttributable
         _isUpdatingProgressSlider = false;
         _currentTimeLabel = null;
         _durationLabel = null;
-        _trackList.Header = _playlist is null || _currentStory is null
-            ? BuildEmptyState()
-            : BuildPlaylistHeader(_playlist, _currentStory);
+        var empty = _playlist is null || _currentStory is null;
+        _emptyMessage.IsVisible = empty;
+        _trackList.IsVisible = !empty;
+        if (empty)
+            _emptyMessage.Text = _playlist?.PersonalPlaylistId is not null
+                ? $"Voeg stories by “{_playlist.Title}” om te begin luister."
+                : "Hierdie speellys is nie beskikbaar nie.";
+        _trackList.Header = empty ? null : BuildPlaylistHeader(_playlist!, _currentStory!);
         UpdateProgressState();
     }
-
-    private View BuildEmptyState() =>
-        new VerticalStackLayout
-        {
-            Padding = 24,
-            Children =
-            {
-                new Label
-                {
-                    Text = "Hierdie speellys is nie beskikbaar nie.",
-                    TextColor = TextColor,
-                    FontSize = 17
-                }
-            }
-        };
 
     private View BuildPlaylistHeader(MobilePlaylist playlist, MobileStorySummary story)
     {
@@ -344,7 +340,6 @@ public sealed class PlaylistDetailPage : ContentPage, IQueryAttributable
                 SafeAreaRegions.Container,
                 SafeAreaRegions.None,
                 SafeAreaRegions.None),
-            HeightRequest = 96,
             Padding = new Thickness(16, 2, 0, 0),
             BackgroundColor = Colors.Transparent,
             HorizontalOptions = LayoutOptions.Fill,

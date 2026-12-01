@@ -105,7 +105,54 @@ public sealed class LuisterGratisPlaylistVisibilityTests
         Assert.IsTrue(sections[expectedSection].ClassList.Contains("luister-gratis-stories-section"));
     }
 
-    private static async Task<string> RenderAsync(bool signedIn, string[] activeTiers, bool includeGratis = true, bool featureGratis = false, bool firstVisit = false, int gratisSortOrder = 2)
+    [TestMethod]
+    [DataRow(false, true, 2, 0)]
+    [DataRow(true, false, 2, 0)]
+    [DataRow(true, true, 0, 0)]
+    [DataRow(true, true, 1, 1)]
+    [DataRow(true, true, 2, 2)]
+    public async Task MyStoriesShowsOnlyOwnedPlaylistCards(bool signedIn, bool enabled, int count, int expected)
+    {
+        var saved = new[] {
+            new SubscriberPlaylist(Guid.NewGuid(), "Leë speellys", []),
+            new SubscriberPlaylist(Guid.NewGuid(), "Padstories", ["gratis-storie"])
+        }.Take(count).ToArray();
+        var html = await RenderAsync(signedIn, [], myStoriesEnabled: enabled, savedPlaylists: saved);
+        using var document = new HtmlParser().ParseDocument(html);
+        var section = document.QuerySelector("section[aria-labelledby='luister-my-stories-heading']");
+        if (expected == 0)
+        {
+            Assert.IsNull(section);
+            Assert.DoesNotContain("Leë speellys", document.Body!.TextContent);
+            return;
+        }
+        Assert.IsNotNull(section);
+        var cards = section.QuerySelectorAll("a");
+        Assert.HasCount(expected, cards);
+        for (var i = 0; i < cards.Length; i++)
+        {
+            Assert.AreEqual($"/my-stories/speellys/{saved[i].PlaylistId:D}", cards[i].GetAttribute("href"));
+            Assert.AreEqual(saved[i].Title, cards[i].QuerySelector("h3")!.TextContent);
+        }
+        Assert.IsNull(section.QuerySelector(".story-favorite-toggle"));
+        Assert.IsNull(section.QuerySelector("a[href='/luister/gratis-storie']"));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ConnectingLuisterReusesThePrerenderedPersonalSection(bool hasPlaylist)
+    {
+        var reads = 0;
+        SubscriberPlaylist[] saved = hasPlaylist ? [new(Guid.NewGuid(), "My lys", [])] : [];
+        var html = await RenderAsync(true, [], myStoriesEnabled: true, savedPlaylists: saved,
+            reconnect: true, onPrivateRead: () => reads++);
+        Assert.AreEqual(1, reads);
+        Assert.AreEqual(hasPlaylist, html.Contains("luister-my-stories-heading", StringComparison.Ordinal));
+    }
+
+    private static async Task<string> RenderAsync(bool signedIn, string[] activeTiers, bool includeGratis = true, bool featureGratis = false, bool firstVisit = false, int gratisSortOrder = 2,
+        bool myStoriesEnabled = false, IReadOnlyList<SubscriberPlaylist>? savedPlaylists = null, bool reconnect = false, Action? onPrivateRead = null)
     {
         var freeStory = new StoryItem("gratis-storie", "Gratis storie", "", "/cover.png", "audio.mp3", AccessLevel: "free");
         var playlists = new List<StoryPlaylist>
@@ -134,9 +181,21 @@ public sealed class LuisterGratisPlaylistVisibilityTests
             .AddMemoryCache()
             .AddSingleton<NavigationManager, TestNavigationManager>()
             .AddSingleton<AuthenticationStateProvider>(new TestAuthenticationProvider(signedIn))
-            .AddSingleton(Service<IStoryCatalogService>(method => method.Name == nameof(IStoryCatalogService.GetLuisterPlaylistsAsync)
-                ? Task.FromResult<IReadOnlyList<StoryPlaylist>>(playlists)
-                : throw new InvalidOperationException("Unexpected catalog operation.")))
+            .AddSingleton(Service<IStoryCatalogService>(method => method.Name switch
+            {
+                nameof(IStoryCatalogService.GetLuisterPlaylistsAsync) => Task.FromResult<IReadOnlyList<StoryPlaylist>>(playlists),
+                nameof(IStoryCatalogService.GetMyStoriesConfigurationAsync) when signedIn => Task.FromResult<StoryPlaylist?>(
+                    myStoriesEnabled ? new("my-stories", "My Stories", null, 4, [], IsSystemPlaylist: true, SystemKey: "my-stories") : null),
+                nameof(IStoryCatalogService.GetLuisterStoriesAsync) => Task.FromResult<IReadOnlyList<StoryItem>>([freeStory]),
+                _ => throw new InvalidOperationException("Unexpected catalog operation.")
+            }))
+            .AddSingleton(Service<ISubscriberPlaylistService>(method =>
+            {
+                if (!signedIn || !myStoriesEnabled || method.Name != nameof(ISubscriberPlaylistService.GetPlaylistsAsync))
+                    throw new InvalidOperationException("Unexpected private playlist lookup.");
+                onPrivateRead?.Invoke();
+                return Task.FromResult(new SubscriberPlaylistListResult(true, savedPlaylists ?? []));
+            }))
             .AddSingleton(Service<ISubscriptionLedgerService>(method => method.Name switch
             {
                 nameof(ISubscriptionLedgerService.GetActiveTierCodesAsync) => Task.FromResult<IReadOnlyList<string>>(activeTiers),
@@ -149,12 +208,10 @@ public sealed class LuisterGratisPlaylistVisibilityTests
             .AddSingleton<IJSRuntime, NoRenderJs>()
             .BuildServiceProvider();
         await using var renderer = new TestRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        return await renderer.Dispatcher.InvokeAsync(async () =>
-        {
-            var rendered = renderer.BeginRenderingComponent(typeof(Luister), ParameterView.Empty);
-            await rendered.QuiescenceTask;
-            return rendered.ToHtmlString();
-        });
+        var initial = await renderer.RenderPageAsync();
+        if (!reconnect) return initial.Html;
+        await using var interactive = new TestRenderer(services, services.GetRequiredService<ILoggerFactory>(), true);
+        return (await interactive.RenderPageAsync(initial.Id)).Html;
     }
 
     private static T Service<T>(Func<MethodInfo, object?> handler) where T : class
@@ -170,8 +227,20 @@ public sealed class LuisterGratisPlaylistVisibilityTests
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Handler(targetMethod!);
     }
 
-    private sealed class TestRenderer(IServiceProvider services, ILoggerFactory loggerFactory) : StaticHtmlRenderer(services, loggerFactory)
+    private sealed class TestRenderer(IServiceProvider services, ILoggerFactory loggerFactory, bool interactive = false)
+        : StaticHtmlRenderer(services, loggerFactory)
     {
+        protected override RendererInfo RendererInfo { get; } = new(interactive ? "Server" : "Static", interactive);
+
+        public Task<(Guid Id, string Html)> RenderPageAsync(Guid pageLoadId = default) => Dispatcher.InvokeAsync(async () =>
+        {
+            var page = (Luister)InstantiateComponent(typeof(Luister));
+            page.PageLoadId = pageLoadId;
+            var rendered = BeginRenderingComponent(page, ParameterView.Empty);
+            await rendered.QuiescenceTask;
+            return (page.PageLoadId, rendered.ToHtmlString());
+        });
+
         protected override IComponent ResolveComponentForRenderMode(Type componentType, int? parentComponentId,
             IComponentActivator componentActivator, IComponentRenderMode renderMode) => componentActivator.CreateInstance(componentType);
     }

@@ -88,7 +88,7 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(program, ".OrderBy(section => section.SortOrder)");
         StringAssert.Contains(luisterPage, "FilterSections(_sections, _searchEntry.Text)");
         StringAssert.Contains(luisterPage, "IsSpeellysteSection(section)");
-        StringAssert.Contains(luisterPage, "BuildPlaylistShowcase(section.Title, section.Playlists)");
+        StringAssert.Contains(luisterPage, "BuildPlaylistShowcase(section.Title, section.Playlists, centerHeading: IsMyStoriesSection(section))");
         Assert.IsFalse(luisterPage.Contains("_playlistContent.Children.Add(BuildPlaylistShowcase(filteredPlaylists));", StringComparison.Ordinal));
     }
 
@@ -1768,7 +1768,9 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(luisterPage, "await _apiClient.PrepareAudioPlaybackSourceAsync(");
         StringAssert.Contains(luisterPage, "await _storyPlaybackSession.PlayAsync(");
         StringAssert.Contains(luisterPage, "originPlaylist: playlist");
-        StringAssert.Contains(luisterPage, "MergeContinueListeningMetadata(resolved.Story, item)");
+        StringAssert.Contains(luisterPage, "await ResolveContinuePlaybackAsync(item) is not { } resolvedStory");
+        StringAssert.Contains(luisterPage, "MergeContinueListeningMetadata(resolvedStory.Story, item)");
+        StringAssert.Contains(luisterPage, "PlaylistPlaybackState.ForStory(resolvedStory.Playlist, story, item.AutoplayEnabled)");
         StringAssert.Contains(luisterPage, "DurationSeconds = story.DurationSeconds is > 0 ? story.DurationSeconds : item.DurationSeconds");
         StringAssert.Contains(luisterPage, "nextItems.Add(LuisterFeedItem.ContinueListening());");
     }
