@@ -79,6 +79,9 @@ public class AdminLoadingTests
     public async Task AnalyticsLoadsOnlySelectedSectionAndDoesNotBlockUsageOnPendingReports()
     {
         var (page, service) = CreatePage();
+        await SelectTabAsync(page, 10);
+        Assert.AreEqual(0, service.Count("GetSubscriberReportsAsync"), "New subscribers should not load the membership ledger.");
+        Set(page, "ShowMembershipActivity", true);
         var reports = new TaskCompletionSource<AdminSubscriberReportsSnapshot>();
         service.Reports = () => reports.Task;
 
@@ -135,6 +138,7 @@ public class AdminLoadingTests
     public async Task FailedSubscriberAnalyticsRefreshKeepsPreviousDataAndAllowsManualRetry()
     {
         var (page, service) = CreatePage();
+        Set(page, "ShowMembershipActivity", true);
         var snapshot = AdminSubscriberReportsSnapshot.Empty with
         {
             MembershipStats = [new AdminMembershipStatsMetric("today", 5, 0)]
@@ -177,6 +181,7 @@ public class AdminLoadingTests
     public async Task FailedAnalyticsReportsCanRetryOnNextVisit()
     {
         var (page, service) = CreatePage();
+        Set(page, "ShowMembershipActivity", true);
         service.Reports = () => Task.FromException<AdminSubscriberReportsSnapshot>(new HttpRequestException("Test failure"));
 
         await SelectTabAsync(page, 10);
@@ -194,6 +199,7 @@ public class AdminLoadingTests
     public async Task FailedUsageAnalyticsCanRetryOnNextVisitWithoutReloadingThePage()
     {
         var (page, service) = CreatePage();
+        Set(page, "ShowMembershipActivity", true);
         service.Analytics = () => Task.FromException<AdminAnalyticsSnapshot>(new HttpRequestException("Test failure"));
 
         await SelectTabAsync(page, 10);

@@ -3369,3 +3369,8 @@ details[open] > .admin-collapsible-summary i {
         flex-direction: column-reverse;
     }
 }
+.signup-report-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-block: .75rem;
+    max-width: 100%;
+}
