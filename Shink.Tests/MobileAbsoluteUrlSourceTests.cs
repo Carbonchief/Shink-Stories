@@ -332,7 +332,9 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(notificationsPage, "new RowDefinition { Height = GridLength.Star }");
         StringAssert.Contains(notificationsPage, "Grid.SetRow(notificationScrollView, 2);");
         Assert.IsFalse(luisterPage.Contains("ShowNotificationsAsync", StringComparison.Ordinal));
-        Assert.IsFalse(luisterPage.Contains("Navigation.PushModalAsync", StringComparison.Ordinal));
+        var notificationAction = luisterPage.Split("private Task RequestNotificationsAsync()")[1].Split("private ")[0];
+        StringAssert.Contains(notificationAction, "GoToAsync(nameof(KennisgewingsPage)");
+        Assert.DoesNotContain("PushModalAsync", notificationAction, StringComparison.Ordinal);
 
         StringAssert.Contains(models, "public sealed record MobileNotificationPage(");
         StringAssert.Contains(models, "public sealed record MobileNotificationItem(");
@@ -1787,7 +1789,7 @@ public class MobileAbsoluteUrlSourceTests
         Assert.IsFalse(luisterPage.Contains("LuisterFeedItemKind.Downloaded", StringComparison.Ordinal));
         StringAssert.Contains(luisterPage, "private View BuildFeedItemView()");
         StringAssert.Contains(luisterPage, "private void ReplaceFeedItems(IReadOnlyList<LuisterFeedItem> nextItems)");
-        StringAssert.Contains(luisterPage, "_feedView!.ItemsSource = nextItems.ToArray();");
+        StringAssert.Contains(luisterPage, "_feedView!.ItemsSource = new ObservableCollection<LuisterFeedItem>(nextItems);");
         StringAssert.Contains(luisterPage, "MainThread.BeginInvokeOnMainThread(RenderFloatingTopBar);");
         StringAssert.Contains(luisterPage, "PageHelpers.BuildStoryImageRequest(");
         Assert.IsFalse(luisterPage.Contains("private ImageSource BuildLuisterImageSource", StringComparison.Ordinal));
@@ -1821,7 +1823,9 @@ public class MobileAbsoluteUrlSourceTests
         Assert.IsFalse(luisterPage.Contains("BuildDownloadedStoryCard", StringComparison.Ordinal));
         Assert.IsFalse(luisterPage.Contains("_playlistContent.Children.Clear();", StringComparison.Ordinal));
         Assert.IsFalse(luisterPage.Contains("_content.Children.Clear();", StringComparison.Ordinal));
-        Assert.IsFalse(luisterPage.Contains("ObservableCollection<LuisterFeedItem>", StringComparison.Ordinal));
+        var personalUpdate = luisterPage.Split("private void UpdatePersonalPlaylistRow()")[1].Split("private static Shadow")[0];
+        Assert.DoesNotContain("ReplaceFeedItems", personalUpdate, StringComparison.Ordinal);
+        Assert.DoesNotContain("items.Clear()", personalUpdate, StringComparison.Ordinal);
     }
 
     [TestMethod]

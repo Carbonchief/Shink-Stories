@@ -4215,12 +4215,37 @@ app.MapGet("/api/mobile/luister", async (
     IStoryFavoriteService storyFavoriteService,
     ISubscriberPlaylistService subscriberPlaylists,
     Guid? visitId,
-    bool compact = false) =>
+    bool compact = false,
+    bool personalOnly = false) =>
 {
     var signedInEmail = GetSignedInEmail(httpContext.User);
     httpContext.Response.Headers.CacheControl = "private, no-store";
     var personalSectionTask = SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(storyCatalogService, subscriberPlaylists,
-        httpContext.User, httpContext.RequestAborted, coversOnly: compact);
+        httpContext.User, httpContext.RequestAborted, coversOnly: compact || personalOnly, requireSuccess: personalOnly);
+    if (personalOnly)
+    {
+        // This projection contains only personal playlist cards. It never sends story details.
+        if (await personalSectionTask is not { } cards)
+            return Results.Ok(new { Sections = Array.Empty<MobileLuisterSectionResponse>() });
+
+        var section = new
+        {
+            Kind = StoryPlaylist.MyStoriesSystemKey,
+            cards.Title,
+            cards.SortOrder,
+            Playlists = cards.PersonalPlaylists.Select(child => new
+            {
+                child.Slug,
+                child.Title,
+                PersonalPlaylistId = child.PlaylistId,
+                ArtworkUrl = BuildMobilePlaylistArtworkUri(httpContext, child),
+                BackdropUrl = BuildMobilePlaylistBackdropUri(httpContext, child),
+                Stories = Array.Empty<MobileStorySummaryResponse>()
+            })
+        };
+        return Results.Ok(new { Sections = new[] { section } });
+    }
+
     var accessTask = ResolveMobileStoryAccessAsync(httpContext, subscriptionLedgerService);
     var favoriteSlugsTask = !string.IsNullOrWhiteSpace(signedInEmail)
         ? storyFavoriteService.GetFavoriteStorySlugsAsync(signedInEmail, cancellationToken: httpContext.RequestAborted)

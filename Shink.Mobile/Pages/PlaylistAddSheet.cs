@@ -32,7 +32,9 @@ internal sealed class PlaylistAddButton : Button
             IsEnabled = false;
             try
             {
-                await host.Navigation.PushModalAsync(new PlaylistAddSheet(api, selected, session.Current.IsSignedIn), animated: false);
+                var sheet = new PlaylistAddSheet(api, selected, session.Current.IsSignedIn);
+                if (host is LuisterPage luister) await luister.OpenPlaylistPickerAsync(sheet);
+                else await host.Navigation.PushModalAsync(sheet, animated: false);
             }
             finally { IsEnabled = true; }
         };
@@ -48,6 +50,8 @@ internal sealed class PlaylistAddButton : Button
 
 internal sealed class PlaylistAddSheet : ContentPage
 {
+    // Header, create action and three playlist rows at the default text size.
+    private const double PickerHeight = 386;
     private readonly MobileApiClient _api;
     private readonly MobileStorySummary _story;
     private readonly Label _heading = Copy("Voeg by ’n speellys", 22, bold: true);
@@ -114,6 +118,7 @@ internal sealed class PlaylistAddSheet : ContentPage
         _sheet = new Border
         {
             VerticalOptions = LayoutOptions.End, BackgroundColor = Colors.White, Opacity = 0,
+            HeightRequest = signedIn ? PickerHeight : -1,
             StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(24, 24, 0, 0) },
             Content = panel
         };
@@ -128,7 +133,14 @@ internal sealed class PlaylistAddSheet : ContentPage
                 SafeAreaRegions.None, SafeAreaRegions.SoftInput),
             Children = { _backdrop, _sheet }
         };
-        overlay.SizeChanged += (_, _) => _sheet.MaximumHeightRequest = Math.Max(1, overlay.Height * .88);
+        // The backdrop occupies the available space above the keyboard on both platforms.
+        _backdrop.SizeChanged += (_, _) =>
+        {
+            if (_backdrop.Height <= 0) return;
+            var available = _backdrop.Height * .88;
+            _sheet.MaximumHeightRequest = available;
+            if (_signedIn) _sheet.HeightRequest = Math.Min(PickerHeight, available);
+        };
 #if IOS
         // Continue the sheet's surface behind the translucent iPhone keyboard.
         var keyboardBackground = new BoxView { Color = _sheet.BackgroundColor, InputTransparent = true,

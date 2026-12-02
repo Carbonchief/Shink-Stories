@@ -420,6 +420,12 @@ public sealed class MobileApiClient
         return MobileStoryAccessRefresh.HasSameAccess(session, _sessionState.Current) ? detail?.Playlist : null;
     }
 
+    // Older servers return all sections for this URL. The caller uses only My Stories in either case.
+    public sealed record PlaylistSections(IReadOnlyList<MobileLuisterSection> Sections);
+    public Task<PlaylistSections?> GetPersonalPlaylistSectionAsync(CancellationToken token) =>
+        GetAsync<PlaylistSections>("/api/mobile/luister?compact=true&personalOnly=true", token);
+
+    public event Action? PersonalPlaylistsChanged;
     private long _personalPlaylistVersion;
     public long PersonalPlaylistVersion => Interlocked.Read(ref _personalPlaylistVersion);
 
@@ -427,7 +433,11 @@ public sealed class MobileApiClient
     {
         var result = await operation;
         // A successful delete returns HTTP 204 and has no result body.
-        Interlocked.Increment(ref _personalPlaylistVersion);
+        if (result is not MobilePlaylistAppendResult { AlreadyAdded: true })
+        {
+            Interlocked.Increment(ref _personalPlaylistVersion);
+            PersonalPlaylistsChanged?.Invoke();
+        }
         return result;
     }
 

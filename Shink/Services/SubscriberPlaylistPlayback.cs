@@ -6,13 +6,14 @@ namespace Shink.Services;
 public static class SubscriberPlaylistPlayback
 {
     public static async Task<StoryPlaylist?> LoadMyStoriesSectionAsync(IStoryCatalogService catalog,
-        ISubscriberPlaylistService playlists, ClaimsPrincipal user, CancellationToken cancellationToken = default, bool coversOnly = false)
+        ISubscriberPlaylistService playlists, ClaimsPrincipal user, CancellationToken cancellationToken = default, bool coversOnly = false, bool requireSuccess = false)
     {
         if (user.Identity?.IsAuthenticated != true) return null;
         var section = await catalog.GetMyStoriesConfigurationAsync(cancellationToken);
         if (section is null) return null;
 
         var result = await playlists.GetPlaylistsAsync(cancellationToken: cancellationToken, requestUser: user);
+        if (!result.IsSuccess && requireSuccess) throw new InvalidOperationException(result.ErrorMessage);
         if (!result.IsSuccess || result.Playlists.Count == 0) return null;
         var bySlug = IndexStories(await catalog.GetLuisterStoriesAsync(cancellationToken));
         return section with { PersonalPlaylists = result.Playlists.Select(list => BuildPlaylist(list, bySlug, coversOnly)).ToArray() };

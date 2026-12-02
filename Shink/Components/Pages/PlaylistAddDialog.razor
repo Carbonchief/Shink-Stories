@@ -4,7 +4,7 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<dialog @ref="_dialog" aria-labelledby="playlist-add-heading">
+<dialog @ref="_dialog" class="@(SignedIn ? "playlist-picker" : null)" aria-labelledby="playlist-add-heading">
     <header>
         <img src="@Story.ThumbnailPath" alt="" />
         <div>
@@ -76,7 +76,7 @@
     private IReadOnlyList<SubscriberPlaylist>? _lists;
     private string _name = "";
     private string? _error, _confirmation;
-    private bool _saving, _focusName, _creating, _changed;
+    private bool _open, _saving, _focusName, _creating, _changed;
     private string Heading => _creating ? "Skep ’n speellys" : _confirmation is not null ? "Jou speellys"
         : _lists is { Count: > 0 } ? "Kies ’n speellys" : "Voeg by ’n speellys";
 
@@ -101,16 +101,17 @@
 
     private string SignInUrl => "/teken-in?returnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery);
 
+    protected override Task OnInitializedAsync() => SignedIn ? LoadAsync() : Task.CompletedTask;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/PlaylistAddDialog.razor.js");
             await _module.InvokeVoidAsync("open", _dialog);
-            if (SignedIn) await LoadAsync();
-            if (!_lifetime.IsCancellationRequested) StateHasChanged();
+            _open = true;
         }
-        else if (_focusName)
+        if (_focusName && _open && _nameInput.Id is not null && !_lifetime.IsCancellationRequested)
         {
             _focusName = false;
             await _nameInput.FocusAsync();

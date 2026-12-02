@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Threading;
@@ -84,6 +85,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private string? _loadErrorMessage;
     private bool _hasLoaded;
     private long _loadedPlaylistVersion;
+    private bool _openingPlaylistPicker;
+    private bool _resumePlaylistVisit;
+    private CancellationTokenSource? _personalSectionRefresh;
     private string? _personalSectionOwner;
     private bool _isPageActive;
     private bool _isPageActivityReady;
@@ -467,7 +471,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         _isPageActive = true;
         RemoveOtherListenersPlaylists(_sessionState.Current);
-        BeginLuisterVisit();
+        var returningFromPicker = _resumePlaylistVisit;
+        _resumePlaylistVisit = false;
+        if (!returningFromPicker) BeginLuisterVisit();
         _isPageActivityReady = false;
         _pageActivityCancellation?.Cancel();
         _pageActivityCancellation?.Dispose();
@@ -479,14 +485,11 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         {
             await LoadAsync();
         }
-        else if (_loadedPlaylistVersion != _apiClient.PersonalPlaylistVersion)
-        {
-            await LoadAsync(forceRefresh: true);
-        }
         else
         {
             await RefreshStoryAccessAsync();
-            _ = RefreshVisibleStateAfterNavigationAsync(_pageActivityCancellation.Token);
+            _ = RefreshPersonalSectionAsync();
+            if (!returningFromPicker) _ = RefreshVisibleStateAfterNavigationAsync(_pageActivityCancellation.Token);
         }
 
         if (!_isPageActive)
@@ -498,8 +501,16 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         StartOortjiesPeekMascot();
     }
 
+    internal async Task OpenPlaylistPickerAsync(PlaylistAddSheet sheet)
+    {
+        _openingPlaylistPicker = true;
+        try { await Navigation.PushModalAsync(sheet, animated: false); }
+        finally { _openingPlaylistPicker = false; }
+    }
+
     protected override void OnDisappearing()
     {
+        _resumePlaylistVisit = _openingPlaylistPicker || Navigation.ModalStack.LastOrDefault() is PlaylistAddSheet;
         _isPageActive = false;
         _isPageActivityReady = false;
         StopNotificationRefreshTimer();
@@ -536,6 +547,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         _visitWindow = Window;
         if (_visitWindow is not null) _visitWindow.Resumed += OnLuisterWindowResumed;
+        _apiClient.PersonalPlaylistsChanged += OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable += OnNewNotificationsAvailable;
         _continueListeningState.Changed += OnContinueListeningChanged;
         _offlineDownloadService.DownloadsChanged += OnDownloadsChanged;
@@ -553,6 +565,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         if (_visitWindow is not null) _visitWindow.Resumed -= OnLuisterWindowResumed;
         _visitWindow = null;
+        _apiClient.PersonalPlaylistsChanged -= OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable -= OnNewNotificationsAvailable;
         _continueListeningState.Changed -= OnContinueListeningChanged;
         _offlineDownloadService.DownloadsChanged -= OnDownloadsChanged;
@@ -750,7 +763,10 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 _isLoadingFeed = false;
                 await MainThread.InvokeOnMainThreadAsync(() => _refreshView.IsRefreshing = false);
                 if (_isPageActive && (shouldRefreshAccess || cancellationToken.IsCancellationRequested))
+                {
                     await RefreshStoryAccessAsync();
+                    _ = RefreshPersonalSectionAsync();
+                }
             }
         }
     }
@@ -760,13 +776,20 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         if (!_isPageActive || _isLoadingFeed) return;
         try
         {
+            long playlistVersion = 0;
             await _accessRefresh.RefreshAsync(
                 () => _sessionState.Current,
-                token => _apiClient.GetLuisterAsync(token, _luisterVisitId),
+                token =>
+                {
+                    playlistVersion = _apiClient.PersonalPlaylistVersion;
+                    return _apiClient.GetLuisterAsync(token, _luisterVisitId);
+                },
                 response =>
                 {
+                    _loadedPlaylistVersion = playlistVersion;
                     ApplyLuisterResponse(response);
                     RenderContent();
+                    if (playlistVersion != _apiClient.PersonalPlaylistVersion) _ = RefreshPersonalSectionAsync();
                 },
                 _pageActivityCancellation?.Token ?? default);
         }
@@ -828,6 +851,45 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         _sections = _sections.Where(section => !IsMyStoriesSection(section)).ToArray();
         _firstVisitCatalogue = null;
         RenderPlaylistContent();
+    }
+
+    private void OnPersonalPlaylistsChanged() =>
+        MainThread.BeginInvokeOnMainThread(() => _ = RefreshPersonalSectionAsync());
+
+    private async Task RefreshPersonalSectionAsync()
+    {
+        var version = _apiClient.PersonalPlaylistVersion;
+        var session = _sessionState.Current;
+        if (!_hasLoaded || !_isPageActive || _isLoadingFeed || !session.IsSignedIn ||
+            _pageActivityCancellation is null || version == _loadedPlaylistVersion ||
+            !string.Equals(_personalSectionOwner, session.Email, StringComparison.OrdinalIgnoreCase)) return;
+
+        _personalSectionRefresh?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_pageActivityCancellation.Token);
+        _personalSectionRefresh = request;
+        try
+        {
+            var result = await _apiClient.GetPersonalPlaylistSectionAsync(request.Token);
+            if (result?.Sections is null || request.IsCancellationRequested || version != _apiClient.PersonalPlaylistVersion ||
+                !MobileStoryAccessRefresh.HasSameAccess(session, _sessionState.Current)) return;
+
+            var updated = result.Sections.FirstOrDefault(IsMyStoriesSection);
+            if (!MobileLuisterSection.SamePersonalCards(_sections.FirstOrDefault(IsMyStoriesSection), updated))
+            {
+                _sections = MobileLuisterSection.WithPersonalSection(_sections, updated, session.HasPaidSubscription, _firstVisitCatalogue is not null);
+                if (_firstVisitCatalogue is { } firstVisit)
+                    _firstVisitCatalogue = firstVisit with { Sections = MobileLuisterSection.WithPersonalSection(
+                        firstVisit.Sections ?? [], updated, session.HasPaidSubscription, firstVisit: false) };
+                UpdatePersonalPlaylistRow();
+            }
+            _loadedPlaylistVersion = version;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) { _analytics.TrackRecoverableFailure(ex, "mobile_personal_section_refresh"); }
+        finally
+        {
+            if (ReferenceEquals(_personalSectionRefresh, request)) _personalSectionRefresh = null;
+        }
     }
 
     private async Task RefreshVisibleStateAfterNavigationAsync(CancellationToken cancellationToken)
@@ -1485,7 +1547,39 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
     private void ReplaceFeedItems(IReadOnlyList<LuisterFeedItem> nextItems)
     {
-        _feedView!.ItemsSource = nextItems.ToArray();
+        _feedView!.ItemsSource = new ObservableCollection<LuisterFeedItem>(nextItems);
+    }
+
+    private void UpdatePersonalPlaylistRow()
+    {
+        if (_feedView?.ItemsSource is not ObservableCollection<LuisterFeedItem> items)
+        {
+            RenderPlaylistContent();
+            return;
+        }
+
+        var next = BuildFeedItems();
+        // Keep existing cells and horizontal scroll positions. Only a personal row or the empty
+        // notice can appear/disappear here. Gratis may also move when the first playlist is created.
+        static (LuisterFeedItemKind, string?) Key(LuisterFeedItem item) =>
+            (item.Kind, item.Playlist?.Slug ?? item.Section?.Kind);
+        var keys = next.Select(Key).ToHashSet();
+        for (var i = items.Count - 1; i >= 0; i--)
+            if (!keys.Contains(Key(items[i]))) items.RemoveAt(i);
+
+        for (var i = 0; i < next.Count; i++)
+        {
+            var item = next[i];
+            if (i >= items.Count || Key(items[i]) != Key(item))
+            {
+                var existing = items.FirstOrDefault(current => Key(current) == Key(item));
+                if (existing is null) { items.Insert(i, item); continue; }
+                items.Move(items.IndexOf(existing), i);
+            }
+            if (item.Section is { } section && IsMyStoriesSection(section) &&
+                !MobileLuisterSection.SamePersonalCards(items[i].Section, section))
+                items[i] = item;
+        }
     }
 
     private static Shadow BuildScrollContentShadow(Brush brush, Point offset, float radius, float opacity) =>

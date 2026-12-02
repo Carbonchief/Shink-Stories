@@ -15,6 +15,18 @@ dialog {
     overflow: auto;
 }
 dialog::backdrop { background: #12272999; }
+/* Keep the header and close button in place while a signed-in listener's choices load. */
+dialog.playlist-picker[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(25rem, 84dvh);
+    overflow: hidden;
+}
+.playlist-picker .dialog-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
 header { position: relative; display: flex; align-items: center; gap: .9rem; padding: 1.25rem 3.5rem 1.25rem 1.25rem; background: color-mix(in srgb, var(--surface, #fffefa) 88%, #42bfa7); }
 header img { width: 54px; height: 66px; object-fit: cover; border-radius: 8px; }
 h2 { font-size: 1.25rem; margin: 0; }

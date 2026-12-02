@@ -19,6 +19,7 @@ public class MobilePersonalPlaylistFeedTests
     [TestMethod]
     public async Task CompactFeedReturnsOnlyCoversAndOpeningOneReturnsItsOwnedOrderedTracks()
     {
+        var publicCatalogueReads = 0;
         var id = Guid.NewGuid();
         var stories = Enumerable.Range(1, 100).Select(i =>
             new StoryItem($"story-{i}", $"Story {i}", "", $"/cover-{i}.png", "", AccessLevel: i == 1 ? "subscriber" : "free")).ToArray();
@@ -36,7 +37,7 @@ public class MobilePersonalPlaylistFeedTests
                 {
                     nameof(IStoryCatalogService.GetLuisterStoriesAsync) => Task.FromResult<IReadOnlyList<StoryItem>>(stories),
                     nameof(IStoryCatalogService.GetMyStoriesConfigurationAsync) => Task.FromResult<StoryPlaylist?>(new("my-stories", "My Stories", null, 1, [])),
-                    nameof(IStoryCatalogService.GetLuisterPlaylistsAsync) => Task.FromResult<IReadOnlyList<StoryPlaylist>>([]),
+                    nameof(IStoryCatalogService.GetLuisterPlaylistsAsync) => ReadPublicPlaylists(),
                     nameof(IStoryCatalogService.GetFreeStoriesAsync) => Task.FromResult<IReadOnlyList<StoryItem>>([]),
                     _ => throw new InvalidOperationException(name)
                 }));
@@ -59,13 +60,20 @@ public class MobilePersonalPlaylistFeedTests
         using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add("X-Schink-Mobile-App", "1");
         client.DefaultRequestHeaders.Add("X-Test-Listener", "listener@example.test");
-        var feed = await client.GetFromJsonAsync<MobileLuisterResponse>("/api/mobile/luister?compact=true");
+        var feed = await client.GetFromJsonAsync<Shink.Mobile.Models.MobileLuisterResponse>("/api/mobile/luister?compact=true");
         var cards = feed!.Sections!.Single(s => s.Kind == "my-stories").Playlists;
         Assert.HasCount(2, cards);
         Assert.AreEqual(id, cards[0].PersonalPlaylistId);
         Assert.AreEqual("Reistyd", cards[0].Title);
         StringAssert.EndsWith(cards[0].ArtworkUrl, "/cover-100.png");
         Assert.IsTrue(cards.All(p => p.Stories.Count == 0 && p.ShowcaseStory is null));
+
+        const string cardPath = "/api/mobile/luister?compact=true&personalOnly=true";
+        var catalogueReadsBeforeRefresh = publicCatalogueReads;
+        var refreshed = (await client.GetFromJsonAsync<SectionsResponse>(cardPath))!.Sections.Single();
+        Assert.IsTrue(MobileLuisterSection.SamePersonalCards(feed.Sections!.Single(s => s.Kind == "my-stories"), refreshed));
+        Assert.AreEqual(catalogueReadsBeforeRefresh, publicCatalogueReads);
+        Assert.IsTrue(refreshed.Playlists.All(p => p.Stories.Count == 0 && p.ShowcaseStory is null));
 
         var path = $"/api/mobile/my-stories/playlists/{id:D}";
         var detail = (await client.GetFromJsonAsync<Detail>(path))!.Playlist!;
@@ -79,8 +87,39 @@ public class MobilePersonalPlaylistFeedTests
         client.DefaultRequestHeaders.Remove("X-Test-Listener");
         client.DefaultRequestHeaders.Add("X-Test-Listener", "other@example.test");
         Assert.IsNull((await client.GetFromJsonAsync<Detail>(path))!.Playlist);
+        Assert.IsEmpty((await client.GetFromJsonAsync<SectionsResponse>(cardPath))!.Sections);
+
+        Task<IReadOnlyList<StoryPlaylist>> ReadPublicPlaylists()
+        {
+            publicCatalogueReads++;
+            return Task.FromResult<IReadOnlyList<StoryPlaylist>>([]);
+        }
     }
 
+    [TestMethod]
+    public void UpdatingPersonalCardsKeepsOtherSectionsAndTheirVisitOrder()
+    {
+        var publicRow = PublicSection("stories", 10);
+        var freeRow = PublicSection("gratis-stories", 20);
+        var card = new MobilePlaylist("id", "Padstories", null, "/cover", "", [], PersonalPlaylistId: Guid.NewGuid());
+        var personal = new MobileLuisterSection("my-stories", "My Stories", 0, null, [card]);
+        var updated = MobileLuisterSection.WithPersonalSection([publicRow, freeRow], personal, paid: false, firstVisit: false);
+        CollectionAssert.AreEqual(new[] { personal, freeRow, publicRow }, updated.ToArray());
+        Assert.AreSame(publicRow, updated[2]);
+        var firstVisit = MobileLuisterSection.WithPersonalSection(updated, personal, paid: false, firstVisit: true);
+        Assert.AreSame(freeRow, firstVisit[0]);
+        var removed = MobileLuisterSection.WithPersonalSection(updated, null, paid: true, firstVisit: false);
+        CollectionAssert.AreEqual(new[] { publicRow, freeRow }, removed.ToArray());
+
+        Assert.IsTrue(MobileLuisterSection.SamePersonalCards(personal, personal with { Playlists = [card with { }] }));
+        Assert.IsFalse(MobileLuisterSection.SamePersonalCards(personal, personal with { Playlists = [card with { ArtworkUrl = "/new" }] }));
+        Assert.IsFalse(MobileLuisterSection.SamePersonalCards(null, personal));
+
+        static MobileLuisterSection PublicSection(string slug, int order) =>
+            new("playlist", slug, order, new MobilePlaylist(slug, slug, null, "", "", []), []);
+    }
+
+    private sealed record SectionsResponse(IReadOnlyList<MobileLuisterSection> Sections);
     private sealed record Detail(MobilePlaylist? Playlist);
 
     private sealed class TestListener : IStartupFilter

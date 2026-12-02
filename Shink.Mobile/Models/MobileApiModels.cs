@@ -151,7 +151,25 @@ public sealed record MobileLuisterSection(
     string Title,
     int SortOrder,
     MobilePlaylist? Playlist,
-    IReadOnlyList<MobilePlaylist> Playlists);
+    IReadOnlyList<MobilePlaylist> Playlists)
+{
+    // Personal cards open fresh playlist detail by ID. Track only what the carousel displays.
+    public static bool SamePersonalCards(MobileLuisterSection? first, MobileLuisterSection? second) =>
+        first is null || second is null ? first == second :
+        first.Title == second.Title && first.SortOrder == second.SortOrder &&
+        first.Playlists.Select(p => (p.PersonalPlaylistId, p.Title, p.ArtworkUrl))
+            .SequenceEqual(second.Playlists.Select(p => (p.PersonalPlaylistId, p.Title, p.ArtworkUrl)));
+
+    public static IReadOnlyList<MobileLuisterSection> WithPersonalSection(IReadOnlyList<MobileLuisterSection> sections,
+        MobileLuisterSection? personal, bool paid, bool firstVisit)
+    {
+        var updated = sections.Where(s => !string.Equals(s.Kind, "my-stories", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (personal is not null) updated.Add(personal);
+        var ordered = updated.OrderBy(s => s.SortOrder).ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase).ToArray();
+        return Shink.Components.Content.GratisPlaylistDisplayOrderPolicy.MoveGratisPlaylistNearTop(
+            ordered, !paid, s => s.Playlist?.Slug, firstVisit);
+    }
+}
 
 public sealed record MobileCharactersResponse(
     bool IsSignedIn,
