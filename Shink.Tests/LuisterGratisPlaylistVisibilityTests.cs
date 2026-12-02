@@ -115,15 +115,18 @@ public sealed class LuisterGratisPlaylistVisibilityTests
         var images = new LuisterFeaturedImage[]
         {
             new(Guid.NewGuid(), GratisPlaylistId, "/first.png", "Eerste prent"),
-            new(Guid.NewGuid(), SpeellysteId, "/carousel.png", "Speellyste se prent"),
-            new(Guid.NewGuid(), GratisPlaylistId, "/second.png", "Tweede prent"),
+            new(Guid.NewGuid(), SpeellysteId, "/carousel.png", "Besoek die winkel", "/winkel"),
+            new(Guid.NewGuid(), GratisPlaylistId, "/second.png", "Tweede prent", "javascript:void(0)"),
             new(Guid.NewGuid(), Guid.NewGuid(), "/deleted.png", "Verwyderde speellys")
         };
         var html = await RenderAsync(true, paid ? [StoryAccessPolicy.StoryCornerMonthlyTierCode] : ["gratis"],
             firstVisit: true, featuredImages: images);
         using var document = new HtmlParser().ParseDocument(html);
 
-        var afterSpeellyste = document.QuerySelector(".luister-speellyste-section + img.luister-featured-image");
+        var link = document.QuerySelector(".luister-speellyste-section + a.luister-featured-link");
+        Assert.AreEqual("/winkel", link?.GetAttribute("href"));
+        var afterSpeellyste = link?.QuerySelector("img.luister-featured-image");
+        Assert.AreEqual("Besoek die winkel", afterSpeellyste?.GetAttribute("alt"));
         Assert.AreEqual("/carousel.png", afterSpeellyste?.GetAttribute("src"));
         Assert.HasCount(paid ? 1 : 3, document.QuerySelectorAll("img.luister-featured-image"));
         if (!paid)

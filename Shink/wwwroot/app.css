@@ -1077,6 +1077,17 @@ body.schink-night-mode .luister-page-shell .luister-playlist-link {
     overflow: hidden !important;
 }
 
+.mud-dialog.featured-images-dialog {
+    --mud-palette-primary: #88dfce;
+    --mud-palette-primary-text: #102a29;
+    --mud-palette-primary-darken: #72cebd;
+    --mud-palette-text-primary: #eaf1f8;
+    --mud-palette-action-default: #c8d6e1;
+    --mud-palette-error: #ffacac;
+    --mud-palette-action-disabled: #98a8b6;
+    --mud-palette-action-disabled-background: #334352;
+}
+
 .mud-dialog.admin-solid-dialog {
     width: min(1280px, calc(100vw - 2rem)) !important;
     max-height: calc(100dvh - clamp(2rem, 6dvh, 4rem)) !important;

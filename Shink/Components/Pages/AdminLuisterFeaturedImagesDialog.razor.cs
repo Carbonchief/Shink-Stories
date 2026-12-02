@@ -25,7 +25,7 @@ public partial class AdminLuisterFeaturedImagesDialog
     private bool _conflict;
     private string? _error;
     private bool CanSave => _saved is not null && !_saving && !_conflict &&
-        _drafts.All(d => !d.InvalidFile && (d.File is not null || d.ImagePath.Length > 0) &&
+        _drafts.All(d => !d.InvalidFile && !d.InvalidLink && (d.File is not null || d.ImagePath.Length > 0) &&
             d.AfterPlaylistId != Guid.Empty && !string.IsNullOrWhiteSpace(d.AltText)) &&
         (_drafts.Any(d => d.File is not null) || !_saved.Images.SequenceEqual(_drafts.Select(d => d.ToImage())));
 
@@ -39,7 +39,7 @@ public partial class AdminLuisterFeaturedImagesDialog
                 _drafts.AddRange(_saved.Images.Select(image => new ImageDraft
                 {
                     Id = image.Id, AfterPlaylistId = image.AfterPlaylistId, ImagePath = image.ImagePath,
-                    AltText = image.AltText, Preview = StoryItem.RewriteImagePathForBrowser(image.ImagePath)
+                    AltText = image.AltText, LinkUrl = image.LinkUrl, Preview = StoryItem.RewriteImagePathForBrowser(image.ImagePath)
                 }));
             }
         }
@@ -114,7 +114,10 @@ public partial class AdminLuisterFeaturedImagesDialog
         public string? Preview { get; set; }
         public IBrowserFile? File { get; set; }
         public bool InvalidFile { get; set; }
+        public string? LinkUrl { get; set; }
+        public bool InvalidLink => !string.IsNullOrWhiteSpace(LinkUrl) && !LandingPageContentValidator.IsSafeLinkUrl(LinkUrl);
         public string InputId => $"luister-feature-{Id:N}";
-        public LuisterFeaturedImage ToImage() => new(Id, AfterPlaylistId, ImagePath, AltText.Trim());
+        public LuisterFeaturedImage ToImage() => new(Id, AfterPlaylistId, ImagePath, AltText.Trim(),
+            string.IsNullOrWhiteSpace(LinkUrl) ? null : LinkUrl.Trim());
     }
 }

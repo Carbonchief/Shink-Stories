@@ -32,6 +32,11 @@ public sealed partial class SupabaseAdminManagementService
             throw new ArgumentException("Each featured image requires a unique ID, playlist, image and description.", nameof(images));
         }
 
+        if (images.Any(image => !string.IsNullOrWhiteSpace(image.LinkUrl) && !LandingPageContentValidator.IsSafeLinkUrl(image.LinkUrl)))
+        {
+            throw new ArgumentException("A featured image has an invalid link.", nameof(images));
+        }
+
         var revision = Uri.EscapeDataString(expectedUpdate.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
         var uri = new Uri(baseUri, SpeellystePlaylistPath + $"&updated_at=eq.{revision}&select=playlist_id");
         using var request = CreateJsonRequest(HttpMethod.Patch, uri, ResolveApiKey(),

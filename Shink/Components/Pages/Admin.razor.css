@@ -1457,6 +1457,24 @@
     border-left: 1px solid color-mix(in srgb, var(--admin-border) 52%, transparent);
 }
 
+.admin-featured-images-setting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1.5rem;
+    padding: 1rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 10px;
+    background: var(--admin-surface-soft);
+}
+
+.admin-featured-images-setting p {
+    margin: .2rem 0 0;
+    color: var(--admin-muted);
+    font-size: .9rem;
+}
+
 .admin-playlist-order-toolbar {
     display: flex;
     align-items: center;

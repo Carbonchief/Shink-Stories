@@ -1189,9 +1189,16 @@
                 </div>
             </div>
 
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenFeaturedImagesAsync">
-                @T("Uitgeligte prente", "Featured images")
-            </MudButton>
+            <div class="admin-featured-images-setting">
+                <div>
+                    <strong>@T("Uitgeligte prente op Luister", "Featured images on Luister")</strong>
+                    <p>@T("Plaas prente tussen speellyste en kies waarheen elke prent skakel.",
+                          "Place images between playlists and choose where each image links.")</p>
+                </div>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenFeaturedImagesAsync">
+                    @T("Bestuur prente", "Manage images")
+                </MudButton>
+            </div>
 
             <div class='@($"admin-playlist-order-toolbar{(HasUnsavedPlaylistOrderChanges ? " is-dirty" : string.Empty)}")'>
                 <p class="admin-playlist-order-status">

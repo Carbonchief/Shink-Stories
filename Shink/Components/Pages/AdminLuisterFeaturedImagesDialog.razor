@@ -1,4 +1,4 @@
-<MudDialog Class="admin-solid-dialog" ContentClass="admin-solid-dialog-content">
+<MudDialog Class="admin-solid-dialog featured-images-dialog" ContentClass="admin-solid-dialog-content">
     <DialogContent>
         @if (_error is not null)
         {
@@ -10,45 +10,86 @@
         }
         else if (_saved is not null)
         {
-            <p>@T("Elke prent verskyn direk ná die gekose speellys wanneer dié speellys sigbaar is.",
-                  "Each image appears immediately after its selected playlist when that playlist is visible.")</p>
+            @if (_drafts.Count == 0)
+            {
+                <p class="feature-empty">@T("Daar is nog geen uitgeligte prente nie. Voeg ’n prent by om dit tussen speellyste op Luister te wys.",
+                    "No featured images yet. Add an image to show it between playlists on Luister.")</p>
+            }
             @foreach (var draft in _drafts)
             {
                 <fieldset @key="draft.Id" class="feature-editor" disabled="@(_saving || _conflict)">
-                    @if (draft.Preview is not null)
-                    {
-                        <img class="feature-preview" src="@draft.Preview" alt="@draft.AltText" />
-                    }
-                    <label for="@draft.InputId">@T("Prent (JPG, PNG of WebP, maks. 10 MB)", "Image (JPG, PNG or WebP, max. 10 MB)")</label>
-                    <InputFile id="@draft.InputId" accept=".jpg,.jpeg,.png,.webp" OnChange="args => SelectFileAsync(draft, args.File)" />
-                    @if (draft.InvalidFile)
-                    {
-                        <span role="alert">@T("Kies ’n JPG-, PNG- of WebP-prent van hoogstens 10 MB.", "Choose a JPG, PNG or WebP image up to 10 MB.")</span>
-                    }
-                    <label>
-                        @T("Prentbeskrywing (alt-teks)", "Image description (alt text)")
-                        <input @bind="draft.AltText" @bind:event="oninput" />
-                    </label>
-                    <label>
-                        @T("Wys ná speellys", "Show after playlist")
-                        <select @bind="draft.AfterPlaylistId">
-                            <option value="@Guid.Empty">@T("Kies ’n speellys", "Choose a playlist")</option>
-                            @if (draft.AfterPlaylistId != Guid.Empty && !Playlists.Any(p => p.IsEnabled && p.PlaylistId == draft.AfterPlaylistId))
+                    <legend>@T("Uitgeligte prent", "Featured image") @(_drafts.IndexOf(draft) + 1)</legend>
+                    <div class="feature-fields">
+                        <div class="feature-media">
+                            <div class="feature-preview">
+                                @if (draft.Preview is not null)
+                                {
+                                    <img src="@draft.Preview" alt="@draft.AltText" />
+                                }
+                                else
+                                {
+                                    <i class="fa-regular fa-image" aria-hidden="true"></i>
+                                }
+                            </div>
+                            <label class="feature-upload">
+                                @(draft.ImagePath.Length > 0 || draft.File is not null ? T("Vervang prent", "Replace image") : T("Kies prent", "Choose image"))
+                                <InputFile id="@draft.InputId" accept=".jpg,.jpeg,.png,.webp" OnChange="args => SelectFileAsync(draft, args.File)" />
+                            </label>
+                            @if (draft.File is not null)
                             {
-                                <option value="@draft.AfterPlaylistId">@T("Speellys tans onbeskikbaar", "Playlist currently unavailable")</option>
+                                <small class="feature-filename">@draft.File.Name</small>
                             }
-                            @foreach (var playlist in Playlists.Where(p => p.IsEnabled))
+                            <small>@T("JPG, PNG of WebP · maks. 10 MB", "JPG, PNG or WebP · max. 10 MB")</small>
+                            @if (draft.InvalidFile)
                             {
-                                <option value="@playlist.PlaylistId">@playlist.Title</option>
+                                <small class="feature-error" role="alert">@T("Kies ’n ondersteunde prent van hoogstens 10 MB.", "Choose a supported image up to 10 MB.")</small>
                             }
-                        </select>
-                    </label>
-                    <MudButton Color="Color.Error" Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Remove(draft)">
-                        @T("Verwyder prent", "Remove image")
-                    </MudButton>
+                        </div>
+                        <div class="feature-details">
+                            <label>
+                                @T("Wys ná speellys", "Show after playlist")
+                                <select @bind="draft.AfterPlaylistId" required>
+                                    <option value="@Guid.Empty">@T("Kies ’n speellys", "Choose a playlist")</option>
+                                    @if (draft.AfterPlaylistId != Guid.Empty && !Playlists.Any(p => p.IsEnabled && p.PlaylistId == draft.AfterPlaylistId))
+                                    {
+                                        <option value="@draft.AfterPlaylistId">@T("Speellys tans onbeskikbaar", "Playlist currently unavailable")</option>
+                                    }
+                                    @foreach (var playlist in Playlists.Where(p => p.IsEnabled))
+                                    {
+                                        <option value="@playlist.PlaylistId">@playlist.Title</option>
+                                    }
+                                </select>
+                            </label>
+                            <small>@T("Net luisteraars wat dié speellys sien, sal die prent sien.",
+                                      "Only listeners who see this playlist will see the image.")</small>
+                            <label>
+                                @T("Prentbeskrywing", "Image description")
+                                <input @bind="draft.AltText" @bind:event="oninput" required />
+                            </label>
+                            <small>@T("Beskryf die prent of sy skakel vir mense wat ’n skermleser gebruik.",
+                                      "Describe the image or its destination for people using a screen reader.")</small>
+                            <label>
+                                @T("Skakel (opsioneel)", "Link (optional)")
+                                <input @bind="draft.LinkUrl" @bind:event="oninput" inputmode="url" spellcheck="false"
+                                       placeholder="/winkel" aria-invalid="@(draft.InvalidLink ? "true" : "false")"
+                                       aria-describedby="@(draft.InputId)-link-help" />
+                            </label>
+                            <small id="@(draft.InputId)-link-help" class="@(draft.InvalidLink ? "feature-error" : null)">
+                                @(draft.InvalidLink
+                                    ? T("Gebruik ’n pad soos /winkel of ’n volledige https://-adres.", "Use a path like /winkel or a full https:// address.")
+                                    : T("Laat leeg om die prent sonder ’n skakel te wys.", "Leave blank to display the image without a link."))
+                            </small>
+                        </div>
+                    </div>
+                    <div class="feature-remove">
+                        <MudButton Color="Color.Error" Size="Size.Small" Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Remove(draft)">
+                            @T("Verwyder prent", "Remove image")
+                        </MudButton>
+                    </div>
                 </fieldset>
             }
-            <MudButton Variant="Variant.Outlined" Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Add(new())">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Add(new())">
                 @T("Voeg prent by", "Add image")
             </MudButton>
         }

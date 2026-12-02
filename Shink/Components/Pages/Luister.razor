@@ -610,11 +610,24 @@ else
         {
             @foreach (var image in _featuredImagesByPlaylist[playlist.PlaylistId])
             {
-                <img @key="image.Id" class="luister-featured-image" src="@StoryItem.RewriteImagePathForBrowser(image.ImagePath)"
-                     alt="@image.AltText" loading="lazy" decoding="async" />
+                @if (LandingPageContentValidator.IsSafeLinkUrl(image.LinkUrl))
+                {
+                    <a @key="image.Id" class="luister-featured-link" href="@(image.LinkUrl!.Trim())">
+                        @RenderFeaturedImage(image)
+                        <span class="luister-featured-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
+                    </a>
+                }
+                else
+                {
+                    @RenderFeaturedImage(image)
+                }
             }
         }
     </text>;
+
+    private static RenderFragment RenderFeaturedImage(LuisterFeaturedImage image) =>
+        @<img @key="image.Id" class="luister-featured-image" src="@StoryItem.RewriteImagePathForBrowser(image.ImagePath)"
+              alt="@image.AltText" loading="lazy" decoding="async" />;
 
     private RenderFragment RenderPlaylistShowcaseContent(string title, string imagePath, string iconClass, string? imageSources = null) => @<text>
         <span class="luister-playlist-showcase-cover">

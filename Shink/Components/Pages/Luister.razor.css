@@ -933,12 +933,40 @@ h1 {
     display: none;
 }
 
+.luister-featured-link,
 .luister-featured-image {
     display: block;
     width: min(100%, 980px);
     height: auto;
     margin: 1rem auto;
     border-radius: 16px;
+}
+
+.luister-featured-link {
+    position: relative;
+}
+
+.luister-featured-link .luister-featured-image {
+    margin: 0;
+}
+
+.luister-featured-arrow {
+    position: absolute;
+    right: .75rem;
+    bottom: .75rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: #16212d;
+    color: white;
+}
+
+.luister-featured-link:focus-visible,
+.luister-featured-link:hover {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
 }
 
 /* The button shares the artwork row even when the caption wraps. */

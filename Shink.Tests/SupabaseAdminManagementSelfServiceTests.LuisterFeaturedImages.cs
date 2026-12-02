@@ -13,7 +13,7 @@ public partial class SupabaseAdminManagementSelfServiceTests
     {
         var revision = DateTimeOffset.Parse("2026-12-01T09:12:11.123456Z");
         var original = new LuisterFeaturedImage(Guid.NewGuid(), Guid.NewGuid(), "/first.png", "Eerste prent");
-        var second = new LuisterFeaturedImage(Guid.NewGuid(), Guid.NewGuid(), "/second.png", "Tweede prent");
+        var second = new LuisterFeaturedImage(Guid.NewGuid(), Guid.NewGuid(), "/second.png", "Tweede prent", "https://example.com/story");
         bool patched = false;
         var service = CreateService(new RecordingHandler(request =>
         {
@@ -34,6 +34,8 @@ public partial class SupabaseAdminManagementSelfServiceTests
             var images = body.RootElement.GetProperty("luister_featured_images");
             Assert.AreEqual(original.Id, images[0].GetProperty("id").GetGuid());
             Assert.AreEqual(second.AfterPlaylistId, images[1].GetProperty("afterPlaylistId").GetGuid());
+            Assert.IsFalse(images[0].TryGetProperty("linkUrl", out _));
+            Assert.AreEqual(second.LinkUrl, images[1].GetProperty("linkUrl").GetString());
             patched = true;
             return JsonResponse(concurrentEdit ? "[]" : $$"""[{"playlist_id":"{{Guid.NewGuid()}}"}]""");
         }));
