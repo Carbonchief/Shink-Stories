@@ -933,6 +933,14 @@ h1 {
     display: none;
 }
 
+.luister-featured-image {
+    display: block;
+    width: min(100%, 980px);
+    height: auto;
+    margin: 1rem auto;
+    border-radius: 16px;
+}
+
 /* The button shares the artwork row even when the caption wraps. */
 .playlist-action-layout { display: grid; grid-template-rows: auto auto; }
 .story-carousel-card-shell.playlist-action-layout { row-gap: .56rem; }

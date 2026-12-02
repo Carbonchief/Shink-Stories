@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shink/Shared/MobilePushArtwork.cs" Link="MobilePushArtwork.cs" />
+    <Compile Include="../Shink.Mobile/Platforms/iOS/IosHttpHandler.cs" Link="IosHttpHandler.cs" />
     <Compile Include="../Shink.Mobile/Services/MobilePushArtworkDownload.cs" Link="MobilePushArtworkDownload.cs" />
   </ItemGroup>
 </Project>

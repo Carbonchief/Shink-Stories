@@ -1,0 +1,129 @@
+@implements IDisposable
+@inject IAdminManagementService AdminService
+@inject ILogger<AdminSiteVisitorsPanel> Logger
+
+<section class="visitor-report" aria-labelledby="site-visitors-heading">
+    <header class="visitor-head">
+        <div><h3 id="site-visitors-heading">@T("Webwerfbesoekers", "Site visitors")</h3>
+            <p>@T("Verkeer op die openbare webwerf. Alle datums is in Suid-Afrikaanse tyd.", "Traffic on the public website. All dates use South African time.")</p></div>
+        <div class="period-controls">
+            <label>@T("Tydperk", "Period")
+                <select aria-label='@T("Tydperk", "Period")' @bind="_preset" @bind:after="SelectPeriodAsync">
+                    <option value="7">@T("Afgelope 7 dae", "Last 7 days")</option>
+                    <option value="30">@T("Afgelope 30 dae", "Last 30 days")</option>
+                    <option value="90">@T("Afgelope 90 dae", "Last 90 days")</option>
+                    <option value="last">@T("Vorige maand", "Last month")</option>
+                    <option value="custom">@T("Eie datums", "Custom dates")</option>
+                </select>
+            </label>
+            @if (_preset == "custom")
+            {
+                <label>@T("Vanaf", "From")<input type="date" @bind="_from" /></label>
+                <label>@T("Tot en met", "Through")<input type="date" @bind="_through" /></label>
+                <button disabled="@(!ValidDates)" @onclick="ApplyDatesAsync">@T("Pas toe", "Apply")</button>
+            }
+        </div>
+    </header>
+    @if (_preset == "custom" && !ValidDates)
+    {
+        <p role="alert">@T("Kies ’n begindatum en ’n einddatum op of ná daardie datum.", "Choose a start date and an end date on or after it.")</p>
+    }
+    @if (_loading)
+    {
+        <p role="status">@T("Laai besoekersdata…", "Loading visitor data…")</p>
+    }
+    else if (_error)
+    {
+        <p role="alert">@T("Kon nie besoekersdata laai nie.", "Could not load visitor data.")
+            <button @onclick="RefreshAsync">@T("Probeer weer", "Retry")</button></p>
+    }
+    else if (_report is null)
+    {
+        <p role="status">@T("Stel die bediener se PostHog-navraagsleutel op om besoekersdata te sien.", "Configure the server’s PostHog query key to see visitor data.")</p>
+    }
+    else
+    {
+        <p class="range">@DateLabel(_report.From) – @DateLabel(_report.Through)</p>
+        @if (_report.Traffic.Pageviews == 0 && _report.Outcomes.Visits == 0)
+        {
+            <p>@T("Geen openbare webwerfverkeer is vir hierdie datums aangeteken nie.", "No public website traffic was recorded for these dates.")</p>
+        }
+        else
+        {
+            <div class="metrics">
+                <article><h4>@T("Unieke besoekers", "Unique visitors")</h4><strong>@N(_report.Traffic.Visitors)</strong><small>@T("Een keer per tydperk getel", "Counted once across the period")</small></article>
+                <article><h4>@T("Besoeke", "Visits")</h4><strong>@N(_report.Outcomes.Visits)</strong><small>@T("Sessies wat in dié tydperk begin het", "Sessions starting in the period")</small></article>
+                <article><h4>@T("Bladsybesigtigings", "Pageviews")</h4><strong>@N(_report.Traffic.Pageviews)</strong><small>@T("Herhaalde besigtigings ingesluit", "Includes repeat views")</small></article>
+                <article><h4>@T("Verder geblaai", "Browsed further")</h4><strong>@Rate(_report.Outcomes.Browsed, _report.Outcomes.Visits)</strong><small>@T("Besoeke aan minstens twee bladsye", "Visits reaching two or more pages")</small></article>
+            </div>
+
+            <article class="card">
+                <div class="card-head">
+                    <h4>@(Monthly ? T("Verkeer per maand", "Monthly traffic") : T("Verkeer per dag", "Daily traffic"))</h4>
+                    <select aria-label='@T("Grafiekmaatstaf", "Chart metric")' @bind="_metric">
+                        <option value="visitors">@T("Unieke besoekers", "Unique visitors")</option>
+                        <option value="views">@T("Bladsybesigtigings", "Pageviews")</option>
+                    </select>
+                </div>
+                <div class="trend-plot" role="img" aria-label="@TrendDescription">
+                    <div class="y-axis" aria-hidden="true"><span>@N(ChartMax)</span><span>0</span></div>
+                    <svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" y1="1" x2="600" y2="1" /><line x1="0" y1="60" x2="600" y2="60" /><line x1="0" y1="119" x2="600" y2="119" />
+                        @if (_points.Count == 1) { <line class="one-point" x1="245" y1="@PointY(_points[0])" x2="355" y2="@PointY(_points[0])" /> }
+                        else { <polyline points="@Coordinates" /> }
+                    </svg>
+                    <div class="x-axis" aria-hidden="true"><span>@BucketLabel(_points[0].Day)</span><span>@(_points.Count > 1 ? BucketLabel(_points[^1].Day) : "")</span></div>
+                </div>
+                <details><summary>@T("Wys grafiekdata", "Show chart data")</summary>
+                    <table><thead><tr><th>@T("Datum", "Date")</th><th>@T("Besoekers", "Visitors")</th><th>@T("Besigtigings", "Views")</th></tr></thead>
+                        <tbody>@foreach (var point in _points) { <tr @key="point.Day"><th>@BucketLabel(point.Day)</th><td>@N(point.Traffic.Visitors)</td><td>@N(point.Traffic.Pageviews)</td></tr> }</tbody>
+                    </table>
+                </details>
+            </article>
+
+            <div class="cards">
+                <article class="card"><h4>@T("Wat gebeur tydens ’n besoek?", "What happens during a visit?")</h4>
+                    <p>@T("Aandeel van alle besoeke wat in die tydperk begin het.", "Share of all visits starting in the period.")</p>
+                    @foreach (var item in Outcomes(_report.Outcomes))
+                    {
+                        <div class="bar-row" @key="item.Label"><div><span>@item.Label</span><strong>@N(item.Count) · @Rate(item.Count, _report.Outcomes.Visits)</strong></div>
+                            <div class="track"><i style="@BarWidth(item.Count, _report.Outcomes.Visits)"></i></div></div>
+                    }
+                    <p class="note">@T("’n Vinnige vertrek vereis ’n aangetekende vertrek binne 10 sekondes. Sonder genoeg tydseine bly ’n enkelbladsybesoek ongemete.", "A quick exit requires a recorded departure within 10 seconds. Single-page visits with insufficient timing evidence stay unmeasured.")</p>
+                </article>
+                <article class="card"><h4>@T("Mees besoekte bestemmings", "Most viewed destinations")</h4>
+                    <p>@T("Topbestemmings volgens bladsybesigtigings. Verwante bladsye is saamgegroepeer.", "Top destinations by pageviews. Related pages are grouped together.")</p>
+                    @foreach (var page in _report.Destinations.OrderByDescending(p => p.Value.Pageviews).ThenBy(p => p.Key).Take(6))
+                    {
+                        <div class="bar-row destination" @key="page.Key"><div><span>@PageLabel(page.Key)</span><strong>@N(page.Value.Pageviews)</strong></div>
+                            <div class="track"><i style="@BarWidth(page.Value.Pageviews, _report.Destinations.Values.Max(p => p.Pageviews))"></i></div></div>
+                    }
+                    @if (_report.TopContent.Count > 0)
+                    {
+                        <details><summary>@T("Gewildste individuele stories, produkte en blogartikels", "Top individual stories, products and blog posts")</summary>
+                            <table class="content-table"><thead><tr><th>@T("Bladsy", "Page")</th><th>@T("Besoekers", "Visitors")</th><th>@T("Besigtigings", "Views")</th></tr></thead>
+                                <tbody>@foreach (var page in _report.TopContent.OrderByDescending(p => p.Value.Pageviews).ThenBy(p => p.Key))
+                                {
+                                    <tr @key="page.Key"><th scope="row">@(page.Key)</th><td>@N(page.Value.Visitors)</td><td>@N(page.Value.Pageviews)</td></tr>
+                                }</tbody>
+                            </table>
+                        </details>
+                    }
+                </article>
+            </div>
+
+            <article class="card"><h4>@T("Waar begin besoeke?", "Where do visits start?")</h4>
+                <p>@T("Volgens die eerste openbare bladsy. Elke persentasie gebruik dié ry se besoeke.", "Ranked by the first public page viewed. Each percentage uses the visits in its row.")</p>
+                <div class="landing-scroll"><table>
+                    <thead><tr><th>@T("Beginbladsy", "Landing page")</th><th>@T("Besoeke", "Visits")</th><th>@T("Verder geblaai", "Browsed further")</th><th>@T("Vinnige vertrek", "Quick exit")</th><th>@T("Tyd onbekend", "Timing unknown")</th></tr></thead>
+                    <tbody>@foreach (var landing in _report.Landings.OrderByDescending(p => p.Value.Visits).ThenBy(p => p.Key).Take(_allLandings ? int.MaxValue : 8))
+                    {
+                        <tr @key="landing.Key"><th scope="row">@PageLabel(landing.Key)</th><td>@N(landing.Value.Visits)</td><td>@Rate(landing.Value.Browsed,landing.Value.Visits)</td><td>@Rate(landing.Value.QuickExits,landing.Value.Visits)</td><td>@Rate(landing.Value.Untimed,landing.Value.Visits)</td></tr>
+                    }</tbody>
+                </table></div>
+                @if (_report.Landings.Count > 8) { <button @onclick="() => _allLandings = !_allLandings">@(_allLandings ? T("Wys minder", "Show fewer") : T("Wys alle beginbladsye", "Show all landing pages"))</button> }
+            </article>
+        }
+        <p class="note">@T("Bron: PostHog. Besoekers is aangetekende identiteite. Iemand wat vertrek voordat meting begin, kan ontbreek. Toep- en adminverkeer is uitgesluit.", "Source: PostHog. Visitors are tracked identities. Someone who leaves before tracking starts can be missed. App and admin traffic are excluded.")</p>
+    }
+</section>

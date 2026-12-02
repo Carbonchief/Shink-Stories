@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -339,10 +338,7 @@ public sealed class MobileApiClient
     private readonly SemaphoreSlim _offlineStoryListenQueueLock = new(1, 1);
     private readonly SemaphoreSlim _offlineStoryListenFlushLock = new(1, 1);
     private readonly SemaphoreSlim _imageDownloadSlots = new(ImageCacheConcurrency, ImageCacheConcurrency);
-    private readonly ConcurrentDictionary<string, Task<string?>> _imageCacheTasks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _imageCacheActivityGate = new();
-    private CancellationTokenSource _imageCacheActivityCancellation = new();
-    private bool _isImageCacheActivitySuspended;
+    private readonly ImageCacheWorkers _imageCacheWorkers = new();
     private MobileLuisterCacheEntry? _memoryLuisterCache;
     private MobileCharactersCacheEntry? _memoryCharactersCache;
     private MobileNotificationCacheEntry? _memoryNotificationCache;
@@ -390,86 +386,9 @@ public sealed class MobileApiClient
         set => _settings.BaseUrl = value;
     }
 
-    public Task SuspendImageCacheActivity()
-    {
-        CancellationTokenSource? cancellation = null;
-        Task<string?>[] activeTasks;
-        lock (_imageCacheActivityGate)
-        {
-            if (!_isImageCacheActivitySuspended)
-            {
-                _isImageCacheActivitySuspended = true;
-                cancellation = _imageCacheActivityCancellation;
-            }
+    public Task SuspendImageCacheActivity() => _imageCacheWorkers.Suspend();
 
-            activeTasks = _imageCacheTasks.Values.Distinct().ToArray();
-        }
-
-        cancellation?.Cancel();
-        var quiescence = ObserveImageCacheTasksAsync(activeTasks);
-        if (cancellation is not null)
-        {
-            _ = DisposeCancellationAfterCompletionAsync(cancellation, quiescence);
-        }
-
-        return quiescence;
-    }
-
-    public void ResumeImageCacheActivity()
-    {
-        lock (_imageCacheActivityGate)
-        {
-            if (!_isImageCacheActivitySuspended)
-            {
-                return;
-            }
-
-            _imageCacheActivityCancellation = new CancellationTokenSource();
-            _isImageCacheActivitySuspended = false;
-        }
-    }
-
-    private CancellationToken GetImageCacheActivityToken()
-    {
-        lock (_imageCacheActivityGate)
-        {
-            return _isImageCacheActivitySuspended
-                ? new CancellationToken(canceled: true)
-                : _imageCacheActivityCancellation.Token;
-        }
-    }
-
-    private static async Task ObserveImageCacheTasksAsync(Task<string?>[] tasks)
-    {
-        if (tasks.Length == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Backgrounding cancels cache work by design. The caller only needs
-            // to know when every worker has released its file handles.
-        }
-    }
-
-    private static async Task DisposeCancellationAfterCompletionAsync(
-        CancellationTokenSource cancellation,
-        Task completion)
-    {
-        try
-        {
-            await completion.ConfigureAwait(false);
-        }
-        finally
-        {
-            cancellation.Dispose();
-        }
-    }
+    public void ResumeImageCacheActivity() => _imageCacheWorkers.Resume();
 
     public async Task<MobileSession> GetSessionAsync(CancellationToken cancellationToken = default, bool requiresAvatarSelection = false)
     {
@@ -1304,12 +1223,7 @@ public sealed class MobileApiClient
                     cancellationToken);
             }
 
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-
-            File.Move(temporaryPath, cachePath);
+            File.Move(temporaryPath, cachePath, overwrite: true);
         }
         catch
         {
@@ -1351,12 +1265,7 @@ public sealed class MobileApiClient
                     cancellationToken);
             }
 
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-
-            File.Move(temporaryPath, cachePath);
+            File.Move(temporaryPath, cachePath, overwrite: true);
         }
         catch
         {
@@ -1396,12 +1305,7 @@ public sealed class MobileApiClient
                     cancellationToken);
             }
 
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-
-            File.Move(temporaryPath, cachePath);
+            File.Move(temporaryPath, cachePath, overwrite: true);
         }
         catch
         {
@@ -1443,12 +1347,7 @@ public sealed class MobileApiClient
                     cancellationToken);
             }
 
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-
-            File.Move(temporaryPath, cachePath);
+            File.Move(temporaryPath, cachePath, overwrite: true);
         }
         catch
         {
@@ -1715,12 +1614,7 @@ public sealed class MobileApiClient
             await JsonSerializer.SerializeAsync(stream, queuedEvents, JsonOptions, cancellationToken);
         }
 
-        if (File.Exists(queuePath))
-        {
-            File.Delete(queuePath);
-        }
-
-        File.Move(temporaryPath, queuePath);
+        File.Move(temporaryPath, queuePath, overwrite: true);
     }
 
     private static string BuildNotificationRequestPath(int limit, DateTimeOffset? before, bool history)
@@ -1888,47 +1782,22 @@ public sealed class MobileApiClient
             return cachedSource;
         }
 
-        var cacheTask = _imageCacheTasks.GetOrAdd(
-            imageUrl,
-            static (key, client) => client.CacheImageCoreAsync(key),
-            this);
-        _ = cacheTask.ContinueWith(
-            static (completedTask, state) =>
-            {
-                var (client, key) = ((MobileApiClient Client, string Key))state!;
-                client._imageCacheTasks.TryRemove(
-                    new KeyValuePair<string, Task<string?>>(key, completedTask));
-            },
-            (Client: this, Key: imageUrl),
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-        try
+        var cacheTask = _imageCacheWorkers.GetOrStart(imageUrl, CacheImageCoreAsync);
+        var cachedPath = await cacheTask.WaitAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(cachedPath))
         {
-            var cachedPath = await cacheTask.WaitAsync(cancellationToken);
-            if (string.IsNullOrWhiteSpace(cachedPath))
-            {
-                return null;
-            }
+            return null;
+        }
 
 #if ANDROID
-            cachedPath = AndroidImageCacheOptimizer.ResolveDisplayPath(cachedPath);
+        cachedPath = AndroidImageCacheOptimizer.ResolveDisplayPath(cachedPath);
 #elif IOS
-            if (!IosImageCacheOptimizer.TryResolveDisplayPath(cachedPath, out cachedPath))
-            {
-                return null;
-            }
-#endif
-            return ImageSource.FromFile(cachedPath);
-        }
-        finally
+        if (!IosImageCacheOptimizer.TryResolveDisplayPath(cachedPath, out cachedPath))
         {
-            if (cacheTask.IsCompleted)
-            {
-                _imageCacheTasks.TryRemove(
-                    new KeyValuePair<string, Task<string?>>(imageUrl, cacheTask));
-            }
+            return null;
         }
+#endif
+        return ImageSource.FromFile(cachedPath);
     }
 
     public async Task CacheImagesAsync(
@@ -2039,32 +1908,30 @@ public sealed class MobileApiClient
             return new Uri(cachePath).AbsoluteUri;
         }
 
-        var temporaryPath = $"{cachePath}.tmp";
-        if (File.Exists(temporaryPath))
+        var temporaryPath = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            File.Delete(temporaryPath);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(playableUrl, UriKind.Absolute));
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+            await SaveAuthCookiesAsync(cancellationToken);
+            await EnsureSuccessAsync(response, cancellationToken);
+
+            await using (var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken))
+            await using (var fileStream = File.Create(temporaryPath))
+            {
+                await sourceStream.CopyToAsync(fileStream, cancellationToken);
+            }
+
+            File.Move(temporaryPath, cachePath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(temporaryPath);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(playableUrl, UriKind.Absolute));
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        await SaveAuthCookiesAsync(cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-
-        await using (var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken))
-        await using (var fileStream = File.Create(temporaryPath))
-        {
-            await sourceStream.CopyToAsync(fileStream, cancellationToken);
-        }
-
-        if (File.Exists(cachePath))
-        {
-            File.Delete(cachePath);
-        }
-
-        File.Move(temporaryPath, cachePath);
         _analytics.TrackEvent("mobile_audio_playback_cached", new Dictionary<string, object>
         {
             ["story_slug"] = slug,
@@ -2133,21 +2000,17 @@ public sealed class MobileApiClient
     public Task MaintainImageCacheAsync(CancellationToken cancellationToken = default) =>
         Task.Run(() => MaintainImageCache(cancellationToken), cancellationToken);
 
-    private Task<string?> CacheImageCoreAsync(string imageUrl)
+    private async Task<string?> CacheImageCoreAsync(string imageUrl, CancellationToken activityToken)
     {
-        var activityToken = GetImageCacheActivityToken();
-        return Task.Run(async () =>
+        await _imageDownloadSlots.WaitAsync(activityToken).ConfigureAwait(false);
+        try
         {
-            await _imageDownloadSlots.WaitAsync(activityToken).ConfigureAwait(false);
-            try
-            {
-                return await CacheImageCoreWithinSlotAsync(imageUrl, activityToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                _imageDownloadSlots.Release();
-            }
-        }, activityToken);
+            return await CacheImageCoreWithinSlotAsync(imageUrl, activityToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _imageDownloadSlots.Release();
+        }
     }
 
     private async Task<string?> CacheImageCoreWithinSlotAsync(
@@ -2209,12 +2072,7 @@ public sealed class MobileApiClient
                 throw new InvalidOperationException("Die beeldlêer is leeg.");
             }
 
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-
-            File.Move(temporaryPath, cachePath);
+            File.Move(temporaryPath, cachePath, overwrite: true);
 #if ANDROID
             AndroidImageCacheOptimizer.EnsureOptimized(cachePath, cancellationToken);
 #endif
@@ -2244,8 +2102,15 @@ public sealed class MobileApiClient
         {
             cancellationToken.ThrowIfCancellationRequested();
             var file = new FileInfo(path);
-            if (file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
-                file.LastWriteTimeUtc < expiryCutoff)
+            if (file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                // A worker may be writing this file while the startup sweep runs.
+                if (file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))
+                    TryDeleteFile(file.FullName);
+                continue;
+            }
+
+            if (file.LastWriteTimeUtc < expiryCutoff)
             {
                 TryDeleteFile(file.FullName);
                 continue;

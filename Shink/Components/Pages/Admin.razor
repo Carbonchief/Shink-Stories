@@ -1189,6 +1189,10 @@
                 </div>
             </div>
 
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenFeaturedImagesAsync">
+                @T("Uitgeligte prente", "Featured images")
+            </MudButton>
+
             <div class='@($"admin-playlist-order-toolbar{(HasUnsavedPlaylistOrderChanges ? " is-dirty" : string.Empty)}")'>
                 <p class="admin-playlist-order-status">
                     @(HasUnsavedPlaylistOrderChanges
@@ -3708,6 +3712,9 @@
                                 }
                             </section>
                         </MudTabPanel>
+                        <MudTabPanel Text='@T("Webwerfbesoekers", "Site visitors")'>
+                            <AdminSiteVisitorsPanel @ref="_siteVisitorsPanel" AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" />
+                        </MudTabPanel>
                     </MudTabs>
                 </section>
             </AdminTabPanel>
@@ -5345,7 +5352,7 @@
 
     private bool PlaylistOrderBeforeUnloadGuardEnabled { get; set; }
     private IDisposable? AdminLocationChangingRegistration { get; set; }
-    private const long MaxImageUploadBytes = 10 * 1024 * 1024;
+    internal const long MaxImageUploadBytes = 10 * 1024 * 1024;
     private const long MaxAudioUploadBytes = 256L * 1024 * 1024;
     private const long MaxVideoUploadBytes = 512L * 1024 * 1024;
     private const int GeneratedThumbnailMaxDimension = 640;
@@ -6213,6 +6220,8 @@
     private Task? AnalyticsTabLoadTask;
     private bool ShowMembershipActivity { get; set; }
     private AdminNewSubscribersPanel? _newSubscribersPanel;
+    private const int SiteVisitorsTabIndex = 9;
+    private AdminSiteVisitorsPanel? _siteVisitorsPanel;
 
     private Task OpenMembershipActivityAsync()
     {
@@ -6262,6 +6271,7 @@
     private bool IsRefreshingActiveAnalyticsPanel => _activeAnalyticsTabIndex switch
     {
         0 when !ShowMembershipActivity => IsLoadingAnalyticsTab,
+        SiteVisitorsTabIndex => IsLoadingAnalyticsTab,
         ShopAnalyticsTabIndex => IsLoadingShopAnalytics,
         <= 2 => IsRefreshingSubscriberReports,
         _ => IsRefreshingAnalytics
@@ -6311,6 +6321,7 @@
         0 when !ShowMembershipActivity => forceRefresh && _newSubscribersPanel is not null
             ? _newSubscribersPanel.RefreshAsync() : Task.CompletedTask,
         0 or 1 or 2 => EnsureSubscriberAnalyticsAsync(forceRefresh),
+        SiteVisitorsTabIndex => forceRefresh && _siteVisitorsPanel is not null ? _siteVisitorsPanel.RefreshAsync() : Task.CompletedTask,
         ShopAnalyticsTabIndex => EnsureShopAnalyticsAsync(forceRefresh),
         _ => EnsureUsageAnalyticsAsync(forceRefresh)
     };
@@ -8855,6 +8866,30 @@
         playlist.IsSystemPlaylist &&
         (string.Equals(playlist.SystemKey, "speellyste", StringComparison.OrdinalIgnoreCase) ||
          string.Equals(playlist.Slug, "speellyste", StringComparison.OrdinalIgnoreCase));
+
+    private async Task OpenFeaturedImagesAsync()
+    {
+        var parameters = new DialogParameters<AdminLuisterFeaturedImagesDialog>
+        {
+            { dialog => dialog.AdminEmail, CurrentAdminEmail },
+            { dialog => dialog.LanguageCode, CurrentLanguageCode },
+            { dialog => dialog.Playlists, Playlists.OrderBy(p => p.SortOrder).ThenBy(p => p.Title).ToArray() },
+            { dialog => dialog.UploadImageAsync, UploadFeaturedImageAsync }
+        };
+        var dialog = await DialogService.ShowAsync<AdminLuisterFeaturedImagesDialog>(
+            T("Uitgeligte prente", "Featured images"), parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+        if (await dialog.Result is { Canceled: false })
+        {
+            SetStatus(T("Uitgeligte prente is gestoor.", "Featured images saved."));
+        }
+    }
+
+    private async Task<string> UploadFeaturedImageAsync(Guid id, IBrowserFile file, string inputId)
+    {
+        var result = await UploadPlaylistImageAsync($"luister-{id:N}", PlaylistImageAssetKind.Feature, file, inputId);
+        return result.PublicPath;
+    }
 
     private async Task OpenSpeellysteOrderDialogAsync()
     {
@@ -11409,7 +11444,7 @@
             }
         };
 
-    private static bool IsSupportedImageFile(IBrowserFile file)
+    internal static bool IsSupportedImageFile(IBrowserFile file)
     {
         var normalizedContentType = NormalizeImageContentType(file);
         return IsSupportedImageContentType(normalizedContentType);
@@ -12095,7 +12130,8 @@
     {
         Logo,
         Backdrop,
-        Showcase
+        Showcase,
+        Feature
     }
 
     private enum AdminLanguage

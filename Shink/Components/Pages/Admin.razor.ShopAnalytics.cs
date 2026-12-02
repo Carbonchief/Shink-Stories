@@ -28,7 +28,7 @@ public partial class Admin
             return _shopAnalyticsLoadTask;
         }
 
-        var period = StoreAnalyticsPeriod.EndingToday(_shopAnalyticsDays);
+        var period = AdminAnalyticsPeriod.EndingToday(_shopAnalyticsDays);
         if (!forceRefresh && _shopAnalytics is { Sales: not null } report &&
             (!report.EngagementConfigured || report.Engagement is not null) &&
             report.From == period.From && report.Through == period.Through)
@@ -45,7 +45,7 @@ public partial class Admin
         using var load = new CancellationTokenSource();
         _shopAnalyticsLoadCancellation = load;
         _loadingShopAnalyticsDays = days;
-        var period = StoreAnalyticsPeriod.EndingToday(days);
+        var period = AdminAnalyticsPeriod.EndingToday(days);
         if (_shopAnalytics?.From != period.From || _shopAnalytics.Through != period.Through)
             _shopAnalytics = null;
         _shopAnalyticsLoadFailed = false;

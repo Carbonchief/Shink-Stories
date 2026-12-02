@@ -47,10 +47,9 @@ public sealed class MobileImageCachingSourceTests
     {
         var client = Read("Shink.Mobile", "Services", "MobileApiClient.cs");
 
-        StringAssert.Contains(client, "ConcurrentDictionary<string, Task<string?>> _imageCacheTasks");
         StringAssert.Contains(client, "ImageCacheConcurrency = 2");
         StringAssert.Contains(client, "SemaphoreSlim _imageDownloadSlots = new(ImageCacheConcurrency, ImageCacheConcurrency)");
-        StringAssert.Contains(client, "_imageCacheTasks.GetOrAdd(");
+        StringAssert.Contains(client, "_imageCacheWorkers.GetOrStart(");
         StringAssert.Contains(client, "System.IO.Path.Combine(FileSystem.CacheDirectory, \"story-images\")");
         StringAssert.Contains(client, "const long maxCacheBytes = 512L * 1024L * 1024L;");
         StringAssert.Contains(client, "TimeSpan.FromDays(180)");

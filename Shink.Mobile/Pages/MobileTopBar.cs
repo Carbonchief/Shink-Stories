@@ -5,7 +5,6 @@ namespace Shink.Mobile.Pages;
 
 internal static class MobileTopBar
 {
-    internal const double StoriesBackdropHeight = 92;
     // Matches the website header's Font Awesome `fa-solid fa-bell` exactly.
     private const string NotificationBellGlyph = "\uf0f3";
     private const string NotificationBellAppleFontFamily = "Font Awesome 6 Free Solid";
@@ -187,20 +186,20 @@ internal static class MobileTopBar
             };
         }
 
-        // Android positions a Container-safe overlay below the status area.
-        // Keep the controls in that safe overlay, but put the material in a
-        // separate edge-to-edge layer so the status area and toolbar read as
-        // one continuous glass surface, matching iOS.
+        // The controls' overlay measures the status inset, toolbar and feather.
+        // Match its height so the fade still lands below the controls on phones
+        // with a tall cutout and after rotation.
         var backdropLayer = new Grid
         {
             SafeAreaEdges = SafeAreaEdges.None,
             BackgroundColor = Colors.Transparent,
-            HeightRequest = StoriesBackdropHeight,
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Start,
             InputTransparent = true,
             ZIndex = 99
         };
+        backdropLayer.SetBinding(VisualElement.HeightRequestProperty,
+            Binding.Create(static (View overlay) => overlay.Height, source: safeAreaOverlay));
         ApplyStoriesBackdrop(backdropLayer);
         return backdropLayer;
     }

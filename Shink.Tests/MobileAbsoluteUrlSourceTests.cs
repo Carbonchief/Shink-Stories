@@ -464,7 +464,7 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(helper, "Text = story.IsLocked ? \"Maak oop\" : \"Luister nou\"");
         Assert.IsFalse(helper.Contains("Text = story.IsFavorite ? \"Hartjie af\" : \"Hartjie\"", StringComparison.Ordinal));
         Assert.IsFalse(helper.Contains("new HorizontalStackLayout", StringComparison.Ordinal));
-        StringAssert.Contains(luisterPage, "WidthRequest = IsAndroid ? 148 : 168");
+        StringAssert.Contains(luisterPage, "MobileResponsiveLayout.ResolveStoryCarouselCardWidth(Width, IsAndroid)");
         StringAssert.Contains(luisterPage, "StrokeShape = BuildArtworkShape(16)");
         StringAssert.Contains(luisterPage, "var target = MobileFavoriteHeart.CreateButton(story.IsFavorite, 25);");
         StringAssert.Contains(luisterPage, "target.ZIndex = 20;");
@@ -1800,8 +1800,7 @@ public class MobileAbsoluteUrlSourceTests
         Assert.IsFalse(luisterPage.Contains("IsAndroid ? null : new RoundRectangle { CornerRadius = cornerRadius };", StringComparison.Ordinal));
         StringAssert.Contains(luisterPage, "private static bool IsAndroid => DeviceInfo.Current.Platform == DevicePlatform.Android;");
         StringAssert.Contains(luisterPage, "IsAndroid\n            ? null!");
-        StringAssert.Contains(luisterPage, "private const double StoryCarouselImageAspectRatio = 3d / 4d;");
-        StringAssert.Contains(luisterPage, "return width / StoryCarouselImageAspectRatio;");
+        StringAssert.Contains(luisterPage, "StoryCover.HeightForWidth(GetStoryCarouselCardWidth())");
         StringAssert.Contains(luisterPage, "var artworkHeight = cardWidth / PlaylistCarouselImageAspectRatio;");
         StringAssert.Contains(luisterPage, "StrokeShape = BuildArtworkShape(16)");
         StringAssert.Contains(luisterPage, "var imageWarmupMaxImages = IsAndroid ? 56 : 80;");

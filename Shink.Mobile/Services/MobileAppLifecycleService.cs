@@ -94,13 +94,8 @@ public sealed class MobileAppLifecycleService
     {
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await imageCacheQuiescence.WaitAsync(timeout.Token);
-        }
-        catch
-        {
-            // Expiration also ends the task. Image writes have already received
-            // cancellation and dispose their file handles as they unwind.
+            // Keep the assertion until every worker closes its files or iOS expires it.
+            await imageCacheQuiescence.ConfigureAwait(false);
         }
         finally
         {

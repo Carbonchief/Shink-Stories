@@ -8,9 +8,13 @@ public sealed class MyStoriesPage : ContentPage
 {
     private readonly MobileApiClient _api;
     private readonly SessionState _session;
-    private readonly VerticalStackLayout _sections = new() { Padding = new Thickness(18, 14, 18, 28), Spacing = 16 };
+    private readonly VerticalStackLayout _sections = new() { Padding = new Thickness(0, 14, 0, 28), Spacing = 16 };
     private readonly NavigationGate _navigation = new();
     private CancellationTokenSource? _loading;
+
+    public double StoryCoverWidth { get; private set; }
+    public double StoryCoverHeight => StoryCover.HeightForWidth(StoryCoverWidth);
+    public double ShelfHeight => StoryCoverHeight + 80;
 
     public MyStoriesPage(MobileApiClient api, SessionState session, StoryPlaybackSession playback)
     {
@@ -21,8 +25,21 @@ public sealed class MyStoriesPage : ContentPage
         SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
         Shell.SetTabBarIsVisible(this, false);
         Shell.SetNavBarIsVisible(this, true);
-        SizeChanged += (_, _) => MobileResponsiveLayout.ApplyCenteredContent(_sections, Width, 760);
+        UpdateLayout();
+        SizeChanged += (_, _) => UpdateLayout();
         Content = PersistentPlaybackHost.Wrap(new ScrollView { Content = _sections }, playback);
+    }
+
+    private void UpdateLayout()
+    {
+        MobileResponsiveLayout.ApplyCenteredContent(_sections, Width, 760);
+        _sections.WidthRequest = _sections.MaximumWidthRequest;
+        var width = MobileResponsiveLayout.ResolveStoryCarouselCardWidth(Width, DeviceInfo.Current.Platform == DevicePlatform.Android);
+        if (StoryCoverWidth == width) return;
+        StoryCoverWidth = width;
+        OnPropertyChanged(nameof(StoryCoverWidth));
+        OnPropertyChanged(nameof(StoryCoverHeight));
+        OnPropertyChanged(nameof(ShelfHeight));
     }
 
     protected override async void OnAppearing()
@@ -160,32 +177,36 @@ public sealed class MyStoriesPage : ContentPage
     {
         if (cards.Length == 0) return;
         _sections.Add(Copy(title, 22, bold: true));
-        _sections.Add(new CollectionView
+        var shelf = new CollectionView
         {
-            HeightRequest = 200,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
             SelectionMode = SelectionMode.None,
-            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Horizontal) { ItemSpacing = 10 },
+            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Horizontal) { ItemSpacing = 14 },
             ItemsSource = cards,
             ItemTemplate = new DataTemplate(BuildShelfCard)
-        });
+        };
+        shelf.SetBinding(HeightRequestProperty, static (MyStoriesPage page) => page.ShelfHeight, source: this);
+        _sections.Add(shelf);
     }
 
     private View BuildShelfCard()
     {
-        var image = new ProgressiveCachedImage(_api) { HeightRequest = 102, Aspect = Aspect.AspectFill };
-        var title = Copy(string.Empty, 15, bold: true);
+        var cover = new StoryCover(_api);
+        cover.SetBinding(HeightRequestProperty, static (MyStoriesPage page) => page.StoryCoverHeight, source: this);
+        var title = Copy(string.Empty, 16);
+        title.LineHeight = 1.16;
         title.MaxLines = 2;
         title.LineBreakMode = LineBreakMode.TailTruncation;
         var status = Copy(string.Empty, 13);
-        var column = new VerticalStackLayout { Spacing = 4, Children = { image, title, status } };
-        var card = Panel(column, padding: 7);
-        card.WidthRequest = 154;
-        card.VerticalOptions = LayoutOptions.Start;
+        var caption = new VerticalStackLayout { Spacing = 4, Children = { title, status } };
+        var card = new VerticalStackLayout { Spacing = 9, VerticalOptions = LayoutOptions.Start, Children = { cover, caption } };
+        card.SetBinding(WidthRequestProperty, static (MyStoriesPage page) => page.StoryCoverWidth, source: this);
         card.BindingContextChanged += (_, _) =>
         {
             if (card.BindingContext is not LibraryCard item) return;
             title.Text = item.Story?.Title ?? item.Progress!.StorySlug.Replace('-', ' ');
-            image.Request = item.Story is { } story ? PageHelpers.BuildStoryCardImageRequest(story, _api)
+            cover.Artwork.Request = item.Story is { } story ? PageHelpers.BuildStoryCardImageRequest(story, _api)
                 : new ProgressiveImageRequest(null, FallbackFile: PageHelpers.StoryPlaceholderFile);
             status.Text = item.Status;
             card.IsEnabled = item.Story is not null;
@@ -242,9 +263,9 @@ public sealed class MyStoriesPage : ContentPage
         FontAttributes = bold ? FontAttributes.Bold : FontAttributes.None
     };
 
-    private static Border Panel(View content, double padding = 14) => new()
+    private static Border Panel(View content) => new()
     {
-        Content = content, Padding = padding, BackgroundColor = Colors.White,
+        Content = content, Padding = 14, BackgroundColor = Colors.White,
         Stroke = Color.FromArgb("#E8DDC8"), StrokeShape = new RoundRectangle { CornerRadius = 16 }
     };
 

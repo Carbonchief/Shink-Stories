@@ -107,6 +107,9 @@ internal static class MobileResponsiveLayout
 
     public static double ResolveStoryCarouselCardWidth(double width, bool isAndroid)
     {
+        if (!IsWide(width))
+            return isAndroid ? 148 : 168;
+
         var availableWidth = Math.Max(280, ResolveWidth(width) - 36);
         if (!IsWide(availableWidth))
         {

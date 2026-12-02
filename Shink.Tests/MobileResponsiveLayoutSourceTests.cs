@@ -137,7 +137,7 @@ public sealed class MobileResponsiveLayoutSourceTests
     }
 
     [TestMethod]
-    public void MobileLuisterCarouselsMatchWebArtworkAspectRatios()
+    public void LuisterAndMyStoriesUseTheSamePortraitCovers()
     {
         var mobileLuister = File.ReadAllText(GetRepoPath(
             "Shink.Mobile",
@@ -151,9 +151,18 @@ public sealed class MobileResponsiveLayoutSourceTests
 
         StringAssert.Contains(webLuisterStyles, "aspect-ratio: 3 / 4;");
         StringAssert.Contains(webLuisterStyles, "aspect-ratio: 16 / 9;");
-        StringAssert.Contains(mobileLuister, "private const double StoryCarouselImageAspectRatio = 3d / 4d;");
+        var cover = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "StoryCover.cs"));
+        var library = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "MyStoriesPage.cs"));
+        StringAssert.Contains(cover, "HeightForWidth(double width) => width * 4d / 3d;");
+        StringAssert.Contains(cover, "Aspect = Aspect.AspectFill");
+        foreach (var page in new[] { mobileLuister, library })
+        {
+            StringAssert.Contains(page, "new StoryCover(");
+            StringAssert.Contains(page, "MobileResponsiveLayout.ResolveStoryCarouselCardWidth(");
+            StringAssert.Contains(page, "StoryCover.HeightForWidth(");
+            StringAssert.Contains(page, "PageHelpers.BuildStoryCardImageRequest(");
+        }
         StringAssert.Contains(mobileLuister, "private const double PlaylistCarouselImageAspectRatio = 16d / 9d;");
-        StringAssert.Contains(mobileLuister, "return width / StoryCarouselImageAspectRatio;");
         StringAssert.Contains(mobileLuister, "var artworkHeight = cardWidth / PlaylistCarouselImageAspectRatio;");
         StringAssert.Contains(mobileLuister, "var coverHeight = GetStoryCarouselCoverHeight();");
     }

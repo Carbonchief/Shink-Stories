@@ -1,60 +1,23 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Shink.Services;
 
-public sealed class PostHogStoreAnalytics(
-    HttpClient httpClient,
-    IConfiguration configuration,
-    IHostEnvironment environment,
-    IMemoryCache cache,
-    ILogger<PostHogStoreAnalytics> logger)
+public sealed partial class PostHogAdminAnalytics
 {
-    private const int ResultLimit = 1000;
-    internal bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["PostHog:QueryApiKey"]);
-
-    internal async Task<StoreEngagementReport?> GetAsync(
-        StoreAnalyticsPeriod period, bool forceRefresh, CancellationToken cancellationToken)
+    internal async Task<StoreEngagementReport?> GetStoreAsync(
+        AdminAnalyticsPeriod period, bool forceRefresh, CancellationToken cancellationToken)
     {
-        var apiKey = configuration["PostHog:QueryApiKey"]?.Trim();
-        if (string.IsNullOrEmpty(apiKey)) return null;
-
-        if (!int.TryParse(configuration["PostHog:QueryProjectId"], out var projectId) || projectId <= 0 ||
-            !Uri.TryCreate(configuration["PostHog:QueryHostUrl"], UriKind.Absolute, out var host) ||
-            (host.Scheme != Uri.UriSchemeHttps && !(environment.IsDevelopment() && host.IsLoopback && host.Scheme == Uri.UriSchemeHttp)))
-        {
-            logger.LogWarning("PostHog Winkel reporting requires a valid query host and project ID.");
-            return null;
-        }
-
-        var endpoint = new Uri(host, $"/api/projects/{projectId}/query/");
+        if (!TryGetEndpoint(out var endpoint)) return null;
         var environmentName = environment.EnvironmentName.ToLowerInvariant();
-        var cacheKey = (typeof(PostHogStoreAnalytics), endpoint, environmentName, period);
+        var cacheKey = (typeof(PostHogAdminAnalytics), endpoint, environmentName, period);
         if (!forceRefresh && cache.TryGetValue<StoreEngagementReport>(cacheKey, out var cached)) return cached;
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            request.Content = JsonContent.Create(new
-            {
-                name = "Winkel admin analytics",
-                refresh = forceRefresh ? "force_blocking" : "blocking",
-                query = new { kind = "HogQLQuery", query = BuildQuery(period, environmentName) }
-            });
-
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var report = await response.Content.ReadFromJsonAsync<QueryResult>(cancellationToken);
-            if (report?.Results is not { Length: < ResultLimit } rows)
-            {
-                throw new JsonException("Expected a complete Winkel analytics result.");
-            }
-
-            return cache.Set(cacheKey, ParseReport(rows), TimeSpan.FromMinutes(2));
+            var rows = await QueryAsync(endpoint, "Winkel admin analytics", BuildStoreQuery(period, environmentName), forceRefresh, cancellationToken);
+            return cache.Set(cacheKey, ParseStoreReport(rows), TimeSpan.FromMinutes(2));
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException or FormatException ||
                                           (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -65,7 +28,7 @@ public sealed class PostHogStoreAnalytics(
         }
     }
 
-    private static string BuildQuery(StoreAnalyticsPeriod period, string environmentName)
+    private static string BuildStoreQuery(AdminAnalyticsPeriod period, string environmentName)
     {
         var from = period.FromUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         var to = period.ToExclusiveUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
@@ -96,7 +59,7 @@ public sealed class PostHogStoreAnalytics(
                         (event = 'winkel_product_viewed' AND properties.view_type = 'quick_view') AS clicked_product,
                     arrayJoin([
                         ('total', 'all'),
-                        ('day', if(event = 'winkel_visited', toString(toDate(toTimeZone(timestamp, '{StoreAnalyticsPeriod.TimeZoneId}'))), '')),
+                        ('day', if(event = 'winkel_visited', toString(toDate(toTimeZone(timestamp, '{AdminAnalyticsPeriod.TimeZoneId}'))), '')),
                         ('product', ifNull(toString(properties.product_slug), '')),
                         ('validation', if(event = 'winkel_checkout_validation_failed',
                             coalesce(nullIf(toString(properties.checkout_issue), ''), 'other'), ''))
@@ -117,7 +80,7 @@ public sealed class PostHogStoreAnalytics(
             """;
     }
 
-    private static StoreEngagementReport ParseReport(JsonElement[][] rows)
+    private static StoreEngagementReport ParseStoreReport(JsonElement[][] rows)
     {
         var dailyVisitors = new Dictionary<DateOnly, long>();
         var products = new Dictionary<string, StoreProductEngagement>(StringComparer.Ordinal);
@@ -155,7 +118,6 @@ public sealed class PostHogStoreAnalytics(
         return new(totals, products);
     }
 
-    private sealed record QueryResult(JsonElement[][]? Results);
 }
 
 internal sealed record StoreEngagementReport(

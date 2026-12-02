@@ -24,21 +24,6 @@ public sealed record AdminStoreSales(long PaidOrders, decimal GrossRevenueZar);
 public sealed record AdminStoreProductAnalytics(
     string Slug, string Name, long Clickers, long Opens, long BasketVisitors, long UnitsSold);
 
-internal readonly record struct StoreAnalyticsPeriod(DateOnly From, DateOnly Through)
-{
-    internal const string TimeZoneId = "Africa/Johannesburg";
-    private static readonly TimeZoneInfo ShopTimeZone = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
-
-    public static StoreAnalyticsPeriod EndingToday(int days)
-    {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ShopTimeZone).DateTime);
-        return new(today.AddDays(1 - days), today);
-    }
-
-    public DateTime FromUtc => TimeZoneInfo.ConvertTimeToUtc(From.ToDateTime(TimeOnly.MinValue), ShopTimeZone);
-    public DateTime ToExclusiveUtc => TimeZoneInfo.ConvertTimeToUtc(Through.AddDays(1).ToDateTime(TimeOnly.MinValue), ShopTimeZone);
-}
-
 public sealed partial class SupabaseAdminManagementService
 {
     public async Task<AdminStoreAnalyticsSnapshot> GetStoreAnalyticsAsync(
@@ -49,8 +34,8 @@ public sealed partial class SupabaseAdminManagementService
 
         var context = await TryCreateAdminOperationContextAsync(adminEmail, cancellationToken, throwOnLookupFailure: true)
             ?? throw new UnauthorizedAccessException();
-        var period = StoreAnalyticsPeriod.EndingToday(days);
-        var engagementTask = postHogStoreAnalytics.GetAsync(period, forceRefresh, cancellationToken);
+        var period = AdminAnalyticsPeriod.EndingToday(days);
+        var engagementTask = postHogAdminAnalytics.GetStoreAsync(period, forceRefresh, cancellationToken);
         var salesTask = FetchStoreSalesAnalyticsAsync(context, period, cancellationToken);
         var catalogTask = storeProductCatalog.GetAllProductsAsync(cancellationToken);
         async Task PublishSalesAsync()
@@ -67,7 +52,7 @@ public sealed partial class SupabaseAdminManagementService
         return BuildStoreAnalytics(period, await engagementTask, await salesTask, await catalogTask);
     }
 
-    private AdminStoreAnalyticsSnapshot BuildStoreAnalytics(StoreAnalyticsPeriod period, StoreEngagementReport? engagement,
+    private AdminStoreAnalyticsSnapshot BuildStoreAnalytics(AdminAnalyticsPeriod period, StoreEngagementReport? engagement,
         StoreSalesReport? sales, IReadOnlyList<StoreProduct> catalog)
     {
         var catalogNames = catalog.ToDictionary(product => product.Slug, product => product.Name, StringComparer.Ordinal);
@@ -89,11 +74,11 @@ public sealed partial class SupabaseAdminManagementService
             .ThenBy(product => product.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return new(period.From, period.Through, postHogStoreAnalytics.IsConfigured, engagement?.Totals, sales?.Totals, products);
+        return new(period.From, period.Through, postHogAdminAnalytics.IsConfigured, engagement?.Totals, sales?.Totals, products);
     }
 
     private async Task<StoreSalesReport?> FetchStoreSalesAnalyticsAsync(
-        AdminOperationContext context, StoreAnalyticsPeriod period, CancellationToken cancellationToken)
+        AdminOperationContext context, AdminAnalyticsPeriod period, CancellationToken cancellationToken)
     {
         const int pageSize = 500;
         var from = Uri.EscapeDataString(period.FromUtc.ToString("O", CultureInfo.InvariantCulture));

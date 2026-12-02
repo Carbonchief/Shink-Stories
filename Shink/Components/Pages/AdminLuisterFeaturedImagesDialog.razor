@@ -1,0 +1,62 @@
+<MudDialog Class="admin-solid-dialog" ContentClass="admin-solid-dialog-content">
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        @if (_loading)
+        {
+            <p role="status">@T("Laai prente…", "Loading images…")</p>
+        }
+        else if (_saved is not null)
+        {
+            <p>@T("Elke prent verskyn direk ná die gekose speellys wanneer dié speellys sigbaar is.",
+                  "Each image appears immediately after its selected playlist when that playlist is visible.")</p>
+            @foreach (var draft in _drafts)
+            {
+                <fieldset @key="draft.Id" class="feature-editor" disabled="@(_saving || _conflict)">
+                    @if (draft.Preview is not null)
+                    {
+                        <img class="feature-preview" src="@draft.Preview" alt="@draft.AltText" />
+                    }
+                    <label for="@draft.InputId">@T("Prent (JPG, PNG of WebP, maks. 10 MB)", "Image (JPG, PNG or WebP, max. 10 MB)")</label>
+                    <InputFile id="@draft.InputId" accept=".jpg,.jpeg,.png,.webp" OnChange="args => SelectFileAsync(draft, args.File)" />
+                    @if (draft.InvalidFile)
+                    {
+                        <span role="alert">@T("Kies ’n JPG-, PNG- of WebP-prent van hoogstens 10 MB.", "Choose a JPG, PNG or WebP image up to 10 MB.")</span>
+                    }
+                    <label>
+                        @T("Prentbeskrywing (alt-teks)", "Image description (alt text)")
+                        <input @bind="draft.AltText" @bind:event="oninput" />
+                    </label>
+                    <label>
+                        @T("Wys ná speellys", "Show after playlist")
+                        <select @bind="draft.AfterPlaylistId">
+                            <option value="@Guid.Empty">@T("Kies ’n speellys", "Choose a playlist")</option>
+                            @if (draft.AfterPlaylistId != Guid.Empty && !Playlists.Any(p => p.IsEnabled && p.PlaylistId == draft.AfterPlaylistId))
+                            {
+                                <option value="@draft.AfterPlaylistId">@T("Speellys tans onbeskikbaar", "Playlist currently unavailable")</option>
+                            }
+                            @foreach (var playlist in Playlists.Where(p => p.IsEnabled))
+                            {
+                                <option value="@playlist.PlaylistId">@playlist.Title</option>
+                            }
+                        </select>
+                    </label>
+                    <MudButton Color="Color.Error" Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Remove(draft)">
+                        @T("Verwyder prent", "Remove image")
+                    </MudButton>
+                </fieldset>
+            }
+            <MudButton Variant="Variant.Outlined" Disabled="@(_saving || _conflict)" OnClick="() => _drafts.Add(new())">
+                @T("Voeg prent by", "Add image")
+            </MudButton>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="@_saving" OnClick="Dialog.Cancel">@T("Kanselleer", "Cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanSave)" OnClick="SaveAsync">
+            @(_saving ? T("Stoor tans…", "Saving…") : T("Stoor veranderinge", "Save changes"))
+        </MudButton>
+    </DialogActions>
+</MudDialog>

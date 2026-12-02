@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shink.Mobile/Services/ImageCacheWorkers.cs" Link="Mobile/ImageCacheWorkers.cs" />
     <Compile Include="..\Shink.Mobile\Services\MobileApiRequestSampling.cs" Link="Mobile\MobileApiRequestSampling.cs" />
     <Compile Include="..\Shink.Mobile\Services\MobileAuthFailure.cs" Link="Mobile\MobileAuthFailure.cs" />
     <Compile Include="..\Shink.Mobile\Services\MobileAnalyticsIdentity.cs" Link="Mobile\MobileAnalyticsIdentity.cs" />

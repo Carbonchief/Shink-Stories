@@ -133,7 +133,12 @@ internal sealed class PersonalPlaylistEditorPage : ContentPage
 
     private View BuildRow(string slug)
     {
-        var art = new ProgressiveCachedImage(_api) { HeightRequest = 44, WidthRequest = 36, Aspect = Aspect.AspectFill };
+        const double thumbnailWidth = 36;
+        var cover = new StoryCover(_api, cornerRadius: 4)
+        {
+            WidthRequest = thumbnailWidth,
+            HeightRequest = StoryCover.HeightForWidth(thumbnailWidth)
+        };
         var name = Copy(string.Empty, 15);
         name.VerticalOptions = LayoutOptions.Center;
         var actions = new HorizontalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center };
@@ -142,12 +147,12 @@ internal sealed class PersonalPlaylistEditorPage : ContentPage
             Padding = new Thickness(0, 5), ColumnSpacing = 6,
             ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
         };
-        row.Add(art, 0);
+        row.Add(cover, 0);
         row.Add(name, 1);
         row.Add(actions, 2);
         var story = _catalog.GetValueOrDefault(slug);
         name.Text = story?.Title ?? $"{slug} (nie meer beskikbaar nie)";
-        art.Request = story is null ? new ProgressiveImageRequest(null, FallbackFile: PageHelpers.StoryPlaceholderFile)
+        cover.Artwork.Request = story is null ? new ProgressiveImageRequest(null, FallbackFile: PageHelpers.StoryPlaceholderFile)
             : PageHelpers.BuildStoryCardImageRequest(story, _api);
         if (_picking)
         {

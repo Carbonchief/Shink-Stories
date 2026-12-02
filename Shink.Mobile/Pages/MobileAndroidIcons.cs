@@ -18,14 +18,13 @@ internal static class MobileAndroidChromePalette
     public static readonly Color BarSurfaceTint = Color.FromArgb("#10FFFEFA");
     public static readonly Color BarFeatherSoftTint = Color.FromArgb("#02FFFEFA");
     public static readonly Color BarFeatherMidTint = Color.FromArgb("#08FFFEFA");
-    // UIKit's light blur brightens the artwork, so it needs more of the
-    // shared teal to match Android's toolbar over the same background.
 #if IOS
-    private const float BarTintOpacity = 0.50f;
+    public static readonly Color BarNativeBlurTint = Color.FromArgb("#005E68").WithAlpha(0.50f);
 #else
-    private const float BarTintOpacity = 20f / 255f;
+    // Android blurs the artwork without UIKit's light material. Blend a lighter
+    // teal into the same tint pass so bright covers soften behind white controls.
+    public static readonly Color BarNativeBlurTint = Color.FromArgb("#55248F9B");
 #endif
-    public static readonly Color BarNativeBlurTint = Color.FromArgb("#005E68").WithAlpha(BarTintOpacity);
     public static readonly Color PrimaryIcon = Colors.White;
     public static readonly Color SecondaryIcon = Colors.White;
     public static readonly Color SelectedBackground = Colors.Transparent;

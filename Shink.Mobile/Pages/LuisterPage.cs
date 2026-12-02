@@ -31,9 +31,6 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private const double StoriesHeroHeight = 262;
     private const string OfflineFeedMessage =
         "Jou internet is af. Gaan na \"Aflaai\".";
-    // Keep native carousel artwork in lockstep with the web Luister page:
-    // story covers are portrait (3:4), while playlist artwork is widescreen (16:9).
-    private const double StoryCarouselImageAspectRatio = 3d / 4d;
     private const double PlaylistCarouselImageAspectRatio = 16d / 9d;
     private const string DownloadGlyph = "\uf019";
     private const string DownloadedGlyph = "\uf00c";
@@ -2424,23 +2421,10 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             rankedStory => BuildLuisterStoryCarouselCard(playlist, rankedStory.Story, rankedStory.Rank));
     }
 
-    private double GetStoryCarouselCardWidth()
-    {
-        if (!MobileResponsiveLayout.IsWide(Width))
-        {
-            // These are the actual phone card widths used by the card shell below.
-            // Use them as the ratio source so the measured image box is exact.
-            return IsAndroid ? 148 : 168;
-        }
+    private double GetStoryCarouselCardWidth() =>
+        MobileResponsiveLayout.ResolveStoryCarouselCardWidth(Width, IsAndroid);
 
-        return MobileResponsiveLayout.ResolveStoryCarouselCardWidth(Width, IsAndroid);
-    }
-
-    private double GetStoryCarouselCoverHeight()
-    {
-        var width = GetStoryCarouselCardWidth();
-        return width / StoryCarouselImageAspectRatio;
-    }
+    private double GetStoryCarouselCoverHeight() => StoryCover.HeightForWidth(GetStoryCarouselCardWidth());
 
     private double GetStoryCarouselHeight(bool isRanked = false)
     {
@@ -2654,7 +2638,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         private readonly Button _favoriteButton;
         private readonly PlaylistAddButton _playlistButton;
         private readonly Button _downloadButton;
-        private readonly Border _cover;
+        private readonly StoryCover _cover;
         private readonly Label _rankBadge;
         private readonly Border _card;
         private MobilePlaylist? _playlist;
@@ -2666,15 +2650,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _owner = owner;
             _owner.RegisterFavoriteStateTarget(this);
             _owner.RegisterDownloadStateTarget(this);
-            _artwork = new ProgressiveCachedImage(owner._apiClient)
-            {
-                PrepareForScrolling = true,
-                Aspect = Aspect.AspectFill,
-                HorizontalOptions = LayoutOptions.Fill,
-                VerticalOptions = LayoutOptions.Fill,
-                InputTransparent = false,
-                ZIndex = 0
-            };
+            _cover = new StoryCover(owner._apiClient);
+            _artwork = _cover.Artwork;
             _title = new Label
             {
                 FontSize = 16,
@@ -2712,21 +2689,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             openStoryFromTitleTap.Tapped += async (_, _) => await OpenCurrentStoryAsync();
             _title.GestureRecognizers.Add(openStoryFromTitleTap);
 
-            _cover = new Border
-            {
-                StrokeThickness = 0,
-                StrokeShape = BuildArtworkShape(16),
-                Content = new Grid
-                {
-                    Children =
-                    {
-                        _artwork,
-                        _favoriteButton,
-                        _downloadButton,
-                        _playlistButton
-                    }
-                }
-            };
+            _cover.AddOverlay(_favoriteButton);
+            _cover.AddOverlay(_downloadButton);
+            _cover.AddOverlay(_playlistButton);
             _rankBadge = (Label)BuildStoryRankBadge(1);
             _rankBadge.IsVisible = false;
             var cardShell = new Grid
@@ -2868,19 +2833,14 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         var isRanked = rank is not null;
         var cardWidth = GetStoryCarouselCardWidth();
         var coverHeight = GetStoryCarouselCoverHeight();
-        var artwork = new ProgressiveCachedImage(
-            _apiClient,
-            PageHelpers.BuildStoryCardImageRequest(story, _apiClient, "schink_background.jpeg"))
+        var cover = new StoryCover(_apiClient)
         {
-            PrepareForScrolling = true,
-            Aspect = Aspect.AspectFill,
             WidthRequest = cardWidth,
             HeightRequest = coverHeight,
-            HorizontalOptions = LayoutOptions.Fill,
-            VerticalOptions = LayoutOptions.Fill,
-            InputTransparent = false,
-            ZIndex = 0
+            Margin = isRanked ? new Thickness(0, 13, 0, 0) : Thickness.Zero
         };
+        var artwork = cover.Artwork;
+        artwork.Request = PageHelpers.BuildStoryCardImageRequest(story, _apiClient);
         var openStoryTap = new TapGestureRecognizer();
         openStoryTap.Tapped += async (_, _) => await OpenPlaylistStoryAsync(story, playlist);
         artwork.GestureRecognizers.Add(openStoryTap);
@@ -2897,26 +2857,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         var openStoryFromTitleTap = new TapGestureRecognizer();
         openStoryFromTitleTap.Tapped += async (_, _) => await OpenPlaylistStoryAsync(story, playlist);
         title.GestureRecognizers.Add(openStoryFromTitleTap);
-        var coverGrid = new Grid
-        {
-            HeightRequest = coverHeight,
-            Children =
-            {
-                artwork,
-                BuildFavoriteOverlay(story),
-                BuildDownloadOverlay(story),
-                new PlaylistAddButton(this, _apiClient, _sessionState, story)
-            }
-        };
-
-        var cover = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = BuildArtworkShape(16),
-            HeightRequest = coverHeight,
-            Margin = isRanked ? new Thickness(0, 13, 0, 0) : Thickness.Zero,
-            Content = coverGrid
-        };
+        cover.AddOverlay(BuildFavoriteOverlay(story));
+        cover.AddOverlay(BuildDownloadOverlay(story));
+        cover.AddOverlay(new PlaylistAddButton(this, _apiClient, _sessionState, story));
 
         var cardShell = new Grid
         {
@@ -2940,17 +2883,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         var card = new Border
         {
-            WidthRequest = IsAndroid ? 148 : 168,
+            WidthRequest = cardWidth,
             BackgroundColor = Colors.Transparent,
             StrokeThickness = 0,
             Padding = 0,
             Margin = new Thickness(0, 0, 0, 10),
             Content = cardShell
         };
-        if (MobileResponsiveLayout.IsWide(Width))
-        {
-            card.WidthRequest = cardWidth;
-        }
         return card;
     }
 

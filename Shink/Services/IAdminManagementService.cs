@@ -130,6 +130,10 @@ public interface IAdminManagementService
         IReadOnlyList<Guid> orderedPlaylistIds,
         CancellationToken cancellationToken = default);
 
+    Task<AdminLuisterFeaturedImages?> GetLuisterFeaturedImagesAsync(string? adminEmail, CancellationToken cancellationToken = default);
+    Task<bool> SaveLuisterFeaturedImagesAsync(string? adminEmail, DateTimeOffset expectedUpdate,
+        IReadOnlyList<LuisterFeaturedImage> images, CancellationToken cancellationToken = default);
+
     Task<AdminSpeellysteCarouselSettings?> GetSpeellysteCarouselSettingsAsync(
         string? adminEmail,
         CancellationToken cancellationToken = default);
@@ -165,6 +169,9 @@ public interface IAdminManagementService
 
     Task<IReadOnlyList<AdminNewSubscriber>> GetNewSubscribersAsync(
         string? adminEmail, DateOnly from, DateOnly through, CancellationToken cancellationToken = default);
+
+    Task<AdminSiteVisitorsReport?> GetSiteVisitorsAsync(string? adminEmail, DateOnly from, DateOnly through,
+        bool forceRefresh = false, CancellationToken cancellationToken = default);
 
     Task<AdminStoreAnalyticsSnapshot> GetStoreAnalyticsAsync(
         string? adminEmail, int days, bool forceRefresh = false, CancellationToken cancellationToken = default,
@@ -661,6 +668,10 @@ public sealed record AdminPlaylistStoryItem(
 public sealed record AdminPlaylistStorySaveItem(
     Guid StoryId,
     bool IsShowcase);
+
+public sealed record AdminLuisterFeaturedImages(
+    [property: JsonPropertyName("updated_at")] DateTimeOffset UpdatedAt,
+    [property: JsonPropertyName("luister_featured_images")] IReadOnlyList<LuisterFeaturedImage> Images);
 
 public sealed record AdminSpeellysteCarouselSettings(
     IReadOnlyList<Guid> PlaylistOrder,

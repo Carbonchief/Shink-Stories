@@ -25,7 +25,7 @@ public sealed partial class SupabaseAdminManagementService(
     ISubscriptionPaymentRecoveryEmailService subscriptionPaymentRecoveryEmailService,
     PaystackCheckoutService paystackCheckoutService,
     PayFastCheckoutService payFastCheckoutService,
-    PostHogStoreAnalytics postHogStoreAnalytics,
+    PostHogAdminAnalytics postHogAdminAnalytics,
     IStoreProductCatalogService storeProductCatalog,
     ILogger<SupabaseAdminManagementService> logger) : IAdminManagementService
 {

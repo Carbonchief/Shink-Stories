@@ -181,7 +181,10 @@ internal static class MobileLiquidGlass
             fadeFromTop)
         {
             Tag = AndroidGlassViewTag,
-            Alpha = NativeBarBlurOpacity,
+            // On the bottom bar the edge mask supplies the fade. Extra view
+            // transparency exposes sharp, moving covers behind the tabs.
+            Alpha = !fadeFromTop && OperatingSystem.IsAndroidVersionAtLeast(31) && nativeView.IsHardwareAccelerated
+                ? NativeBarBlurOpacity : 1f,
             ImportantForAccessibility = Android.Views.ImportantForAccessibility.NoHideDescendants,
             Clickable = false,
             Focusable = false
@@ -227,7 +230,11 @@ internal static class MobileLiquidGlass
         : Android.Views.View(context),
           Android.Views.ViewTreeObserver.IOnScrollChangedListener
     {
-        private const int BackdropDownsample = 20;
+        // The bottom bar overlays moving cover lettering. Sample it at quarter
+        // scale while keeping the smaller top-bar capture and the same blur radius.
+        private readonly int _hardwareDownsample = fadeFromTop ? 4 : 8;
+        // The software renderer captures at 1/4 scale and blurs at 1/16.
+        private const int BitmapDownsample = 16;
         private readonly Android.Graphics.Paint _tintPaint = new() { Color = tint };
         private readonly Android.Graphics.Paint _fallbackPaint = new(Android.Graphics.PaintFlags.Dither);
         private AndroidBarBitmapBackdrop? _bitmapBackdrop;
@@ -363,11 +370,11 @@ internal static class MobileLiquidGlass
             try
             {
                 var source = FindLiveBackdropSource() ?? glassHost;
-                var width = (Width + BackdropDownsample - 1) / BackdropDownsample;
-                var height = (Height + BackdropDownsample - 1) / BackdropDownsample;
                 GetLocationInWindow(_selfLocation);
                 if (OperatingSystem.IsAndroidVersionAtLeast(31) && IsHardwareAccelerated)
                 {
+                    var width = (Width + _hardwareDownsample - 1) / _hardwareDownsample;
+                    var height = (Height + _hardwareDownsample - 1) / _hardwareDownsample;
                     EnsureBackdropSurface(width, height);
                     var recording = _backdropNode!.BeginRecording();
                     try
@@ -381,7 +388,8 @@ internal static class MobileLiquidGlass
                 }
                 else
                 {
-                    CaptureBitmapBackdrop(source, (width + 1) / 2, (height + 1) / 2);
+                    CaptureBitmapBackdrop(source, (Width + BitmapDownsample - 1) / BitmapDownsample,
+                        (Height + BitmapDownsample - 1) / BitmapDownsample);
                 }
             }
             finally
@@ -438,8 +446,9 @@ internal static class MobileLiquidGlass
             if (_backdropNode is null)
             {
                 _backdropNode = new Android.Graphics.RenderNode("Schink bar artwork");
+                var radius = 36f / _hardwareDownsample;
                 using var blur = Android.Graphics.RenderEffect.CreateBlurEffect(
-                    1.5f, 1.5f, Android.Graphics.Shader.TileMode.Clamp!);
+                    radius, radius, Android.Graphics.Shader.TileMode.Clamp!);
                 _backdropNode.SetRenderEffect(blur);
             }
             _backdropNode.SetPosition(0, 0, width, height);

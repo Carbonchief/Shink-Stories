@@ -220,7 +220,7 @@ builder.Services.AddHttpClient<IStoryFavoriteService, SupabaseStoryFavoriteServi
 builder.Services.AddHttpClient<ISubscriberPlaylistService, SupabaseSubscriberPlaylistService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<IResourceCatalogService, SupabaseResourceCatalogService>().WithSupabaseResponseCompression().AddHttpMessageHandler<SupabasePublicContentCacheHandler>();
 builder.Services.AddHttpClient<IAdminManagementService, SupabaseAdminManagementService>().WithSupabaseResponseCompression();
-builder.Services.AddHttpClient<PostHogStoreAnalytics>(client => client.Timeout = TimeSpan.FromSeconds(15))
+builder.Services.AddHttpClient<PostHogAdminAnalytics>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<StoreCheckoutAnalytics>(client => client.Timeout = TimeSpan.FromSeconds(3))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

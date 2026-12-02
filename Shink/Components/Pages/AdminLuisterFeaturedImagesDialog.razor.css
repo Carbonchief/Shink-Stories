@@ -1,0 +1,35 @@
+.feature-editor {
+    display: grid;
+    gap: .6rem;
+    min-width: 0;
+    margin: 1rem 0;
+    padding: 1rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: .75rem;
+}
+
+.feature-editor label {
+    display: grid;
+    gap: .25rem;
+}
+
+.feature-editor input,
+.feature-editor select,
+.feature-editor ::deep input[type=file] {
+    width: 100%;
+    min-width: 0;
+}
+
+.feature-editor input,
+.feature-editor select {
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: .35rem;
+    padding: .45rem;
+}
+
+.feature-preview {
+    max-width: 100%;
+    max-height: 9rem;
+    object-fit: contain;
+    justify-self: start;
+}

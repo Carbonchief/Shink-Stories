@@ -6,6 +6,16 @@ namespace Shink.Tests;
 public sealed class MobileIosBackgroundFileLockSourceTests
 {
     [TestMethod]
+    public void IosAppDisablesImplicitFileStreamLocksAtRuntimeStartup()
+    {
+        var project = System.Xml.Linq.XDocument.Load(GetRepoPath("Shink.Mobile", "Shink.Mobile.csproj"));
+        var setting = project.Descendants("RuntimeHostConfigurationOption")
+            .Single(option => (string?)option.Attribute("Include") == "System.IO.DisableFileLocking");
+        Assert.AreEqual("true", (string?)setting.Attribute("Value"));
+        StringAssert.Contains((string)setting.Parent!.Attribute("Condition")!, "== 'ios'");
+    }
+
+    [TestMethod]
     public void IosHttpClientsAvoidPersistentSessionStores()
     {
         var handler = File.ReadAllText(GetRepoPath("Shink.Mobile", "Platforms", "iOS", "IosHttpHandler.cs"));
@@ -36,7 +46,9 @@ public sealed class MobileIosBackgroundFileLockSourceTests
         StringAssert.Contains(lifecycle, "BeginIosImageCacheQuiescence(imageCacheQuiescence);");
         StringAssert.Contains(lifecycle, "application.BeginBackgroundTask(");
         StringAssert.Contains(lifecycle, "_apiClient.ResumeImageCacheActivity();");
-        StringAssert.Contains(apiClient, "GetImageCacheActivityToken()");
+        StringAssert.Contains(apiClient, "_imageCacheWorkers.GetOrStart(imageUrl, CacheImageCoreAsync)");
+        StringAssert.Contains(lifecycle, "await imageCacheQuiescence.ConfigureAwait(false)");
+        Assert.DoesNotContain("imageCacheQuiescence.WaitAsync", lifecycle);
         StringAssert.Contains(apiClient, "CacheImageCoreWithinSlotAsync(imageUrl, activityToken)");
         StringAssert.Contains(apiClient, "CopyToAsync(fileStream, cancellationToken)");
         StringAssert.Contains(apiClient, "IosImageCacheOptimizer.EnsureOptimized(cachePath, cancellationToken)");
@@ -48,7 +60,7 @@ public sealed class MobileIosBackgroundFileLockSourceTests
     private static string ExtractImageCacheCore(string source)
     {
         var start = source.IndexOf(
-            "private Task<string?> CacheImageCoreAsync",
+            "private async Task<string?> CacheImageCoreAsync",
             StringComparison.Ordinal);
         var end = source.IndexOf(
             "private static void MaintainImageCache",

@@ -5,11 +5,23 @@ namespace Shink.Mobile.Services;
 internal static class MobilePushArtworkDownload
 {
     // Short, anonymous requests leave time for the OS to display the original alert.
-    private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    private static readonly HttpClient Client = CreateClient();
+
+    private static HttpClient CreateClient()
     {
-        Timeout = TimeSpan.FromSeconds(4),
-        MaxResponseContentBufferSize = 4 * 1024 * 1024
-    };
+#if IOS
+        var handler = Platforms.iOS.IosHttpHandler.Create();
+#else
+        var handler = new HttpClientHandler();
+#endif
+        handler.AllowAutoRedirect = false;
+        handler.UseCookies = false;
+        return new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(4),
+            MaxResponseContentBufferSize = 4 * 1024 * 1024
+        };
+    }
 
     public static async Task<byte[]?> TryDownloadAsync(string? type, string? url, CancellationToken cancellationToken)
     {

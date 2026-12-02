@@ -19,6 +19,8 @@ public sealed class LuisterGratisPlaylistVisibilityTests
 {
     private static readonly Guid GratisPlaylistId = new("c6eddbd6-e1e8-4a70-b996-b0344057a523");
 
+    private static readonly Guid SpeellysteId = new("60e2618b-ced7-4187-850a-2b11fe67df55");
+
     public static IEnumerable<object[]> ActivePaidTiers =>
         new[] { StoryAccessPolicy.StoryCornerMonthlyTierCode }
             .Concat(StoryAccessPolicy.AllStoriesTierCodes)
@@ -106,6 +108,33 @@ public sealed class LuisterGratisPlaylistVisibilityTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FeaturedImagesFollowTheirVisiblePlaylistIncludingTheSpeellysteSection(bool paid)
+    {
+        var images = new LuisterFeaturedImage[]
+        {
+            new(Guid.NewGuid(), GratisPlaylistId, "/first.png", "Eerste prent"),
+            new(Guid.NewGuid(), SpeellysteId, "/carousel.png", "Speellyste se prent"),
+            new(Guid.NewGuid(), GratisPlaylistId, "/second.png", "Tweede prent"),
+            new(Guid.NewGuid(), Guid.NewGuid(), "/deleted.png", "Verwyderde speellys")
+        };
+        var html = await RenderAsync(true, paid ? [StoryAccessPolicy.StoryCornerMonthlyTierCode] : ["gratis"],
+            firstVisit: true, featuredImages: images);
+        using var document = new HtmlParser().ParseDocument(html);
+
+        var afterSpeellyste = document.QuerySelector(".luister-speellyste-section + img.luister-featured-image");
+        Assert.AreEqual("/carousel.png", afterSpeellyste?.GetAttribute("src"));
+        Assert.HasCount(paid ? 1 : 3, document.QuerySelectorAll("img.luister-featured-image"));
+        if (!paid)
+        {
+            var first = document.QuerySelector(".luister-gratis-stories-section + img.luister-featured-image");
+            Assert.AreEqual("Eerste prent", first?.GetAttribute("alt"));
+            Assert.AreEqual("/second.png", first?.NextElementSibling?.GetAttribute("src"));
+        }
+    }
+
+    [TestMethod]
     [DataRow(false, true, 2, 0)]
     [DataRow(true, false, 2, 0)]
     [DataRow(true, true, 0, 0)]
@@ -151,7 +180,7 @@ public sealed class LuisterGratisPlaylistVisibilityTests
         Assert.AreEqual(hasPlaylist, html.Contains("luister-my-stories-heading", StringComparison.Ordinal));
     }
 
-    private static async Task<string> RenderAsync(bool signedIn, string[] activeTiers, bool includeGratis = true, bool featureGratis = false, bool firstVisit = false, int gratisSortOrder = 2,
+    private static async Task<string> RenderAsync(bool signedIn, string[] activeTiers, bool includeGratis = true, bool featureGratis = false, bool firstVisit = false, int gratisSortOrder = 2, IReadOnlyList<LuisterFeaturedImage>? featuredImages = null,
         bool myStoriesEnabled = false, IReadOnlyList<SubscriberPlaylist>? savedPlaylists = null, bool reconnect = false, Action? onPrivateRead = null)
     {
         var freeStory = new StoryItem("gratis-storie", "Gratis storie", "", "/cover.png", "audio.mp3", AccessLevel: "free");
@@ -168,11 +197,13 @@ public sealed class LuisterGratisPlaylistVisibilityTests
             });
         }
 
-        if (featureGratis)
+        if (featureGratis || featuredImages is not null)
         {
             playlists.Add(new("speellyste", "Speellyste", null, 0, [], IsSystemPlaylist: true, SystemKey: "speellyste")
             {
-                SpeellysteFeaturedPlaylistId = GratisPlaylistId
+                PlaylistId = SpeellysteId,
+                LuisterFeaturedImages = featuredImages,
+                SpeellysteFeaturedPlaylistId = featureGratis ? GratisPlaylistId : null
             });
         }
 

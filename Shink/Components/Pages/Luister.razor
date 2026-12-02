@@ -108,6 +108,7 @@ else
         @if (section.Kind == LuisterSectionKind.Speellyste)
         {
             @RenderSpeellysteSection(section.SpeellystePlaylists, section.SquarePlaylistIds, section.FeaturedPlaylist)
+            @RenderFeaturedImagesAfter(section.Playlist)
             continue;
         }
 
@@ -120,6 +121,7 @@ else
         if (playlist.SystemKey == StoryPlaylist.MyStoriesSystemKey)
         {
             @RenderSpeellysteSection(playlist.PersonalPlaylists, null, null, playlist)
+            @RenderFeaturedImagesAfter(playlist)
             continue;
         }
 
@@ -262,6 +264,7 @@ else
                 </div>
             </div>
         </section>
+        @RenderFeaturedImagesAfter(playlist)
     }
 }
 
@@ -325,6 +328,7 @@ else
 
     private IReadOnlyList<StoryPlaylist> LuisterPlaylists { get; set; } = Array.Empty<StoryPlaylist>();
     private IReadOnlyList<StoryPlaylist> FilteredLuisterPlaylists { get; set; } = Array.Empty<StoryPlaylist>();
+    private ILookup<Guid, LuisterFeaturedImage>? _featuredImagesByPlaylist;
     private HashSet<string> FavoriteStorySlugs { get; } = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> FavoriteStoryBusySlugs { get; } = new(StringComparer.OrdinalIgnoreCase);
     private IJSObjectReference? _luisterModule;
@@ -403,6 +407,8 @@ else
                     var first = await SubscriptionLedgerService.RecordFirstLuisterVisitAsync(SignedInEmail, PageLoadId);
                     RecordedVisit = new(SignedInEmail, first);
                 }
+                _featuredImagesByPlaylist = playlists.FirstOrDefault(IsSpeellysteSystemPlaylist)?.LuisterFeaturedImages
+                    ?.ToLookup(image => image.AfterPlaylistId);
                 LuisterPlaylists = playlists
                     .Where(playlist => !AccessProfile.HasStoryCornerOrAll ||
                         !string.Equals(GetPlaylistSlug(playlist), StoryAccessPolicy.GratisPlaylistSlug, StringComparison.OrdinalIgnoreCase))
@@ -578,7 +584,7 @@ else
         {
             sections.Add(new LuisterSection(
                 Kind: LuisterSectionKind.Speellyste,
-                Playlist: null,
+                Playlist: speellysteConfig,
                 SpeellystePlaylists: speellystePlaylists,
                 SortOrder: speellysteConfig?.SortOrder ?? int.MinValue,
                 Title: speellysteConfig is null ? "Speellyste" : GetPlaylistTitle(speellysteConfig),
@@ -598,6 +604,17 @@ else
             static section => section.Playlist?.Slug,
             isFirstVisit: IsFirstLuisterVisit);
     }
+
+    private RenderFragment RenderFeaturedImagesAfter(StoryPlaylist? playlist) => @<text>
+        @if (playlist is not null && _featuredImagesByPlaylist is not null && string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            @foreach (var image in _featuredImagesByPlaylist[playlist.PlaylistId])
+            {
+                <img @key="image.Id" class="luister-featured-image" src="@StoryItem.RewriteImagePathForBrowser(image.ImagePath)"
+                     alt="@image.AltText" loading="lazy" decoding="async" />
+            }
+        }
+    </text>;
 
     private RenderFragment RenderPlaylistShowcaseContent(string title, string imagePath, string iconClass, string? imageSources = null) => @<text>
         <span class="luister-playlist-showcase-cover">

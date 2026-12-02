@@ -21,7 +21,7 @@ public sealed class MobilePlatformChromeSourceTests
         StringAssert.Contains(source, "Background = applyMaterial");
         StringAssert.Contains(source, "ApplyStoriesBackdrop(View overlay)");
         StringAssert.Contains(source, "public static View BuildStoriesBackdropLayer(View safeAreaOverlay)");
-        StringAssert.Contains(source, "internal const double StoriesBackdropHeight = 92;");
+        StringAssert.Contains(source, "Binding.Create(static (View overlay) => overlay.Height, source: safeAreaOverlay)");
         StringAssert.Contains(source, "DeviceInfo.Current.Platform != DevicePlatform.Android");
         StringAssert.Contains(source, "ApplyStoriesBackdrop(backdropLayer)");
         StringAssert.Contains(source, "overlay.Background = BuildMaterialBackdropBrush(");
@@ -80,9 +80,8 @@ public sealed class MobilePlatformChromeSourceTests
         StringAssert.Contains(palette, "BarSurfaceTint = Color.FromArgb(\"#10FFFEFA\")");
         StringAssert.Contains(palette, "BarFeatherSoftTint = Color.FromArgb(\"#02FFFEFA\")");
         StringAssert.Contains(palette, "BarFeatherMidTint = Color.FromArgb(\"#08FFFEFA\")");
-        StringAssert.Contains(palette, "BarNativeBlurTint = Color.FromArgb(\"#005E68\").WithAlpha(BarTintOpacity)");
+        StringAssert.Contains(palette.ReplaceLineEndings("\n"), "#if IOS\n    public static readonly Color BarNativeBlurTint = Color.FromArgb(\"#005E68\").WithAlpha(0.50f);");
         StringAssert.Contains(palette, "TopBarNativeBlurTint = BarNativeBlurTint");
-        StringAssert.Contains(palette.ReplaceLineEndings("\n"), "#if IOS\n    private const float BarTintOpacity = 0.50f;");
         StringAssert.Contains(palette, "PrimaryIcon = Colors.White");
         StringAssert.Contains(source, "MobileLiquidGlass.ApplyBottomBar(");
         StringAssert.Contains(source, "SafeAreaEdges = SafeAreaEdges.None,");
@@ -212,10 +211,16 @@ public sealed class MobilePlatformChromeSourceTests
             "Older devices must observe scrolls and reach the bitmap capture path.");
         StringAssert.Contains(source, "canvas.DrawRect(0, 0, Width, Height, _fallbackPaint)");
         StringAssert.Contains(source, "recording.DrawRenderNode(_backdropNode)");
+        // Coarse point sampling makes thin artwork pulse during a slow drag.
+        StringAssert.Contains(source, "_hardwareDownsample = fadeFromTop ? 4 : 8;");
+        StringAssert.Contains(source, "36f / _hardwareDownsample");
+        StringAssert.Contains(source, "radius, radius, Android.Graphics.Shader.TileMode.Clamp!");
         StringAssert.Contains(source, "CaptureBitmapBackdrop(source,");
+        StringAssert.Contains(source, "private const int BitmapDownsample = 16;");
         StringAssert.Contains(source, "_bitmapBackdrop.Draw(canvas, Width, Height)");
         StringAssert.Contains(source, "_bitmapBackdrop.FinishCapture(_tintPaint, _bitmapFade!)");
-        StringAssert.Contains(source, "Alpha = NativeBarBlurOpacity");
+        StringAssert.Contains(source, "Alpha = !fadeFromTop && OperatingSystem.IsAndroidVersionAtLeast(31)");
+        StringAssert.Contains(source, "? NativeBarBlurOpacity : 1f");
         StringAssert.Contains(source, "AttachAndroid(view, tint, fadeFromTop: false)");
         StringAssert.Contains(source, "AttachAndroid(view, tint, fadeFromTop: true)");
         StringAssert.Contains(source, "Android.Graphics.PorterDuff.Mode.DstIn");
@@ -238,7 +243,7 @@ public sealed class MobilePlatformChromeSourceTests
         StringAssert.Contains(source, "ScheduleBackdropCapture(650)");
         StringAssert.Contains(source, "Invalidate();");
         StringAssert.Contains(chrome, "BarSurfaceTint = Color.FromArgb(\"#10FFFEFA\")");
-        StringAssert.Contains(chrome.ReplaceLineEndings("\n"), "#else\n    private const float BarTintOpacity = 20f / 255f;");
+        StringAssert.Contains(chrome, "BarNativeBlurTint = Color.FromArgb(\"#55248F9B\")");
     }
 
     [TestMethod]

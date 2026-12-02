@@ -9,6 +9,7 @@ Project-specific instructions for agents working in this repository.
 - Mobile responsiveness is required for all page changes.
 - Do not rename technical identifiers, namespaces, slugs, or asset names just because visible branding uses `Schink`.
 - If the user asks only to inspect, review, or check something, do not make changes.
+- Preserve the Android bottom-bar blur from tester build 1.2 (49). Martin reported that it looked much better on his Galaxy A73 5G (Android 16, One UI 8.0). Change the blur code only for a specific reason. When a change is needed, record the reason and compare against build 49 for flicker during a slow drag on the Luister feed and for scroll frame times.
 
 ## 2) Production / Live Safety
 - Never publish, deploy, release, or otherwise promote changes to Production/Live without explicit user approval.

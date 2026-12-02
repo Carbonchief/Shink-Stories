@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -80,7 +81,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
     private readonly SessionState _sessionState;
     private readonly MobileAnalyticsService _analytics;
     private readonly SemaphoreSlim _metadataLock = new(1, 1);
-    private readonly HashSet<string> _activeDownloads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _activeDownloads = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _activeArtworkRepairs = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<OfflineStoryDownload>? _cachedDownloads;
 
@@ -156,7 +157,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
             ? ResolveCurrentOwnerKey()
             : null;
         var key = BuildDownloadKey(detail.Story.Slug, detail.Story.Source, ownerKey);
-        if (_activeDownloads.Contains(key))
+        if (_activeDownloads.ContainsKey(key))
         {
             return OfflineDownloadState.Downloading;
         }
@@ -203,7 +204,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         }
 
         var key = BuildDownloadKey(detail.Story.Slug, detail.Story.Source, ownerKey);
-        if (!_activeDownloads.Add(key))
+        if (!_activeDownloads.TryAdd(key, 0))
         {
             throw new InvalidOperationException("Hierdie storie is reeds besig om af te laai.");
         }
@@ -222,9 +223,9 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
             Directory.CreateDirectory(AudioDirectory);
             var audioUrl = _apiClient.BuildAbsoluteUrl(mediaUrl);
             var extension = detail.IsVideo ? ".mp4" : ResolveAudioExtensionFromUrl(audioUrl);
-            var audioFileName = $"{BuildStableKey(key)}{extension}";
+            var audioFileName = $"{BuildStableKey(key)}-{Guid.NewGuid():N}{extension}";
             var audioPath = BuildAudioPath(audioFileName);
-            var temporaryPath = $"{audioPath}.tmp";
+            var temporaryPath = BuildAudioPath($"{BuildStableKey(key)}.tmp");
             if (File.Exists(temporaryPath))
             {
                 File.Delete(temporaryPath);
@@ -243,11 +244,6 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
                         downloadProgress.Percent));
                 }),
                 cancellationToken);
-
-            if (File.Exists(audioPath))
-            {
-                File.Delete(audioPath);
-            }
 
             File.Move(temporaryPath, audioPath);
             completedAudioPath = audioPath;
@@ -315,7 +311,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         }
         finally
         {
-            _activeDownloads.Remove(key);
+            _activeDownloads.TryRemove(key, out _);
         }
     }
 
@@ -485,24 +481,27 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
             var replacedDownloads = existingDownloads
                 .Where(item => IsSameOwnedStory(item, download))
                 .ToArray();
-            foreach (var replacedDownload in replacedDownloads)
-            {
-                if (!string.Equals(replacedDownload.AudioFileName, download.AudioFileName, StringComparison.Ordinal))
-                {
-                    DeleteAudioFile(replacedDownload);
-                }
-
-                if (!string.Equals(replacedDownload.ArtworkFileName, download.ArtworkFileName, StringComparison.Ordinal))
-                {
-                    DeleteArtworkFile(replacedDownload);
-                }
-            }
-
             var downloads = existingDownloads
                 .Where(item => !IsSameOwnedStory(item, download))
                 .Append(download)
                 .ToArray();
             await SaveDownloadsUnsafeAsync(downloads, cancellationToken);
+
+            // Only retire the previous files after the new metadata is durable.
+            // Cleanup must not roll back the assets referenced by that committed metadata.
+            foreach (var replacedDownload in replacedDownloads)
+            {
+                if (!string.Equals(replacedDownload.AudioFileName, download.AudioFileName, StringComparison.Ordinal))
+                {
+                    TryDeleteObsoleteFile(BuildAudioPath(replacedDownload.AudioFileName));
+                }
+
+                if (!string.IsNullOrWhiteSpace(replacedDownload.ArtworkFileName) &&
+                    !string.Equals(replacedDownload.ArtworkFileName, download.ArtworkFileName, StringComparison.Ordinal))
+                {
+                    TryDeleteObsoleteFile(BuildArtworkPath(replacedDownload.ArtworkFileName));
+                }
+            }
         }
         finally
         {
@@ -531,7 +530,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
                     cancellationToken)
                 ?? Array.Empty<OfflineStoryDownload>();
         }
-        catch
+        catch (JsonException)
         {
             return _cachedDownloads = Array.Empty<OfflineStoryDownload>();
         }
@@ -682,6 +681,13 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         return ".mp3";
     }
 
+    private static void TryDeleteObsoleteFile(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     private static void DeleteAudioFile(OfflineStoryDownload download)
     {
         var audioPath = BuildAudioPath(download.AudioFileName);
@@ -751,7 +757,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
 
                 Directory.CreateDirectory(ArtworkDirectory);
                 var extension = ResolveArtworkExtension(fileSource.File);
-                var artworkFileName = $"{BuildStableKey(downloadKey)}{extension}";
+                var artworkFileName = $"{BuildStableKey(downloadKey)}-{Guid.NewGuid():N}{extension}";
                 var artworkPath = BuildArtworkPath(artworkFileName);
                 var temporaryPath = $"{artworkPath}.tmp";
                 try
@@ -813,9 +819,10 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
 
     private async Task RepairArtworkAsync(OfflineStoryDownload download, string key)
     {
+        string? unpublishedArtwork = null;
         try
         {
-            var artworkFileName = await SaveArtworkFileAsync(
+            unpublishedArtwork = await SaveArtworkFileAsync(
                 download.ImageUrl,
                 download.ThumbnailUrl,
                 key,
@@ -826,14 +833,14 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
             {
                 var downloads = (await LoadDownloadsUnsafeAsync(CancellationToken.None)).ToList();
                 var index = downloads.FindIndex(item => IsSameOwnedStory(item, download));
-                if (index < 0)
+                if (index < 0 || HasOfflineArtwork(downloads[index]))
                 {
-                    DeleteArtworkFile(download with { ArtworkFileName = artworkFileName });
                     return;
                 }
 
-                downloads[index] = downloads[index] with { ArtworkFileName = artworkFileName };
+                downloads[index] = downloads[index] with { ArtworkFileName = unpublishedArtwork };
                 await SaveDownloadsUnsafeAsync(downloads, CancellationToken.None);
+                unpublishedArtwork = null;
             }
             finally
             {
@@ -848,6 +855,9 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         }
         finally
         {
+            if (unpublishedArtwork is not null)
+                TryDeleteObsoleteFile(BuildArtworkPath(unpublishedArtwork));
+
             lock (_activeArtworkRepairs)
             {
                 _activeArtworkRepairs.Remove(key);
