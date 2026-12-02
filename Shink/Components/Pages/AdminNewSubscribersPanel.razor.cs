@@ -38,6 +38,20 @@ public partial class AdminNewSubscribersPanel
         "paid" => T("Betaalde plan", "Paid plan"), "free" => T("Gratis", "Free"),
         "complimentary" => T("Kostelose toegang", "Complimentary"), _ => T("Onaangeteken", "Unrecorded")
     };
+    private string EvidenceLabel(string? evidence) => evidence switch
+    {
+        "subscription" => T("Intekening het op die registrasiedag begin", "Subscription started on signup day"),
+        "free_provisioning" => T("Gratis intekening op die registrasiedag geskep", "Free subscription created on signup day"),
+        "paid_checkout" => T("Paystack-betaling by die betaalpunt aangeteken", "Paystack checkout marked paid"),
+        "paystack_charge" => T("Betaling deur Paystack bevestig", "Payment confirmed by Paystack"),
+        "wordpress_membership" => T("WordPress-lidmaatskap", "WordPress membership"),
+        "wordpress_order" => T("Suksesvolle WordPress-lidmaatskapbestelling", "Successful WordPress membership order"),
+        "code_redemption" => T("Toegang met ’n kode toegestaan", "Access granted by code redemption"),
+        "no_profile" => T("Rekening geregistreer. Geen intekenaarprofiel gevind nie.", "Account registered. No subscriber profile found."),
+        "no_signup_plan" => T("Profiel gevind. Geen plan op die registrasiedag bevestig nie.", "Profile found. No plan confirmed on signup day."),
+        _ => T("Geen verdere besonderhede beskikbaar nie", "No further details available")
+    };
+
     private string[] VisiblePlans => Plans.Where(plan => string.IsNullOrEmpty(_plan)
         ? plan is "free" or "paid" || Sources.Any(source => _counts.ContainsKey((source, plan)))
         : plan == _plan).ToArray();

@@ -26,12 +26,12 @@ public partial class SupabaseAdminManagementSelfServiceTests
             Assert.AreEqual("2026-11-01", payload.RootElement.GetProperty("p_from").GetString());
             Assert.AreEqual("2026-11-30", payload.RootElement.GetProperty("p_through").GetString());
             reads++;
-            return JsonResponse("""{"accounts":[{"email":"signup@example.test","day":"2026-11-30","source":"app","plan":"paid"}]}""");
+            return JsonResponse("""{"accounts":[{"email":"signup@example.test","day":"2026-11-30","source":"app","plan":"free","evidence":"free_provisioning","laterPaidDay":"2026-12-01","startedCheckout":true}]}""");
         }));
         var from = new DateOnly(2026, 11, 1);
         var through = new DateOnly(2026, 11, 30);
         var rows = await service.GetNewSubscribersAsync("admin@example.com", from, through);
-        Assert.AreEqual(new AdminNewSubscriber("signup@example.test", through, "app", "paid"), rows.Single());
+        Assert.AreEqual(new AdminNewSubscriber("signup@example.test", through, "app", "free", "free_provisioning", through.AddDays(1), true), rows.Single());
 
         authorized = false;
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => service.GetNewSubscribersAsync("admin@example.com", from, through));

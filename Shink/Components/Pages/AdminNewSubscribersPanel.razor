@@ -82,6 +82,20 @@
                     </tr></tfoot>
                 </table>
             </div>
+            @if (_filtered.Any(row => row.Evidence is not null))
+            {
+                <div class="signup-note">
+                    <p>@T("Eerste betaalde plan ná die registrasiedag", "First paid plan recorded after signup day") · <strong>@_filtered.Count(row => row.LaterPaidDay.HasValue)</strong></p>
+                    @if (_filtered.Count(row => row.Evidence == "no_profile") is > 0 and var noProfile)
+                    {
+                        <p>@T("Onaangeteken · Geen intekenaarprofiel gevind nie", "Unrecorded · No subscriber profile found") · <strong>@noProfile</strong></p>
+                    }
+                    @if (_filtered.Count(row => row.Evidence == "no_signup_plan") is > 0 and var noPlan)
+                    {
+                        <p>@T("Onaangeteken · Profiel sonder ’n bevestigde plan op die registrasiedag", "Unrecorded · Profile without a confirmed signup-day plan") · <strong>@noPlan</strong></p>
+                    }
+                </div>
+            }
             <div class="signup-trend">
                 <h4>@T("Registrasies oor tyd", "Signups over time")</h4>
                 <div class="signup-chart">
@@ -111,18 +125,28 @@
                     <HeaderContent>
                         <MudTh>@T("E-pos", "Email")</MudTh><MudTh>@T("Geregistreer", "Registered")</MudTh>
                         <MudTh>@T("Bron", "Source")</MudTh><MudTh>@T("Plan by registrasie", "Plan at signup")</MudTh>
+                        <MudTh>@T("Grondslag vir die plan", "Signup evidence")</MudTh>
+                        <MudTh>@T("Eerste latere betaalde plan", "First later paid plan")</MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel='@T("E-pos", "Email")'>@context.Email</MudTd>
                         <MudTd DataLabel='@T("Geregistreer", "Registered")'>@FormatDay(context.Day)</MudTd>
                         <MudTd DataLabel='@T("Bron", "Source")'>@SourceLabel(context.Source)</MudTd>
                         <MudTd DataLabel='@T("Plan by registrasie", "Plan at signup")'>@PlanLabel(context.Plan)</MudTd>
+                        <MudTd DataLabel='@T("Grondslag vir die plan", "Signup evidence")'>
+                            @EvidenceLabel(context.Evidence)
+                            @if (context.StartedCheckout && context.Plan != "paid")
+                            {
+                                <div class="signup-note">@T("Het op die registrasiedag met ’n Paystack-betaling begin.", "Started a Paystack subscription checkout on signup day.")</div>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel='@T("Eerste latere betaalde plan", "First later paid plan")'>@(context.LaterPaidDay is { } paidDay ? FormatDay(paidDay) : "—")</MudTd>
                     </RowTemplate>
                     <PagerContent><MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")' InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' /></PagerContent>
                 </MudTable>
             </details>
         }
-        <p class="signup-note">@T("Die bron kom van die eerste aanmelding binne een minuut van registrasie. Ontbrekende of onherkenbare bronne word as onbekend getel. Die plan is die toegang wat op die registrasiedag aangeteken is. ’n Betaalde plan geniet voorkeur as die rekening dieselfde dag opgradeer.",
-            "Source comes from the first sign-in within one minute of registration. Missing or unrecognized sources count as unknown. Plan reflects access recorded on the signup day. A paid plan takes precedence if the account upgrades that day.")</p>
+        <p class="signup-note">@T("Die bron kom van die eerste aanmelding binne een minuut van registrasie. Ontbrekende of onherkenbare bronne word as onbekend getel. Die tabel wys die hoogste toegang wat op die registrasiedag aangeteken is. Die datumfilter bepaal watter registrasies ingesluit word. Latere betaalde planne kan tot vandag strek.",
+            "Source comes from the first sign-in within one minute of registration. Missing or unrecognized sources count as unknown. The table shows the highest access recorded on signup day. The date filter selects registrations. Later paid plans include records through today.")</p>
     }
 </section>

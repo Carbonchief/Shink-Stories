@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace Shink.Services;
 
-public sealed record AdminNewSubscriber(string Email, DateOnly Day, string Source, string Plan);
+public sealed record AdminNewSubscriber(string Email, DateOnly Day, string Source, string Plan,
+    string? Evidence = null, DateOnly? LaterPaidDay = null, bool StartedCheckout = false);
 
 public sealed partial class SupabaseAdminManagementService
 {
