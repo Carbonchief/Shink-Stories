@@ -843,6 +843,18 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
             {
                 formContent.Children.Add(BuildField(loginEmailEntry));
                 formContent.Children.Add(BuildField(loginPasswordEntry));
+                var forgotPassword = new Button
+                {
+                    Text = "Wagwoord vergeet?",
+                    AutomationId = "signin-forgot-password",
+                    BackgroundColor = Colors.Transparent,
+                    TextColor = Color.FromArgb("#146D69"),
+                    HorizontalOptions = LayoutOptions.End,
+                    MinimumHeightRequest = 44,
+                    Padding = new Thickness(8, 0)
+                };
+                forgotPassword.Clicked += async (_, _) => await RequestPasswordResetAsync(loginEmailEntry, formContent);
+                formContent.Children.Add(forgotPassword);
                 formContent.Children.Add(loginButton);
                 formContent.Children.Add(BuildModeSwitchLink(
                     "Nog nie 'n rekening nie?",
@@ -915,6 +927,49 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
         }
 
         _authPanelContentHost.Content = formContent;
+    }
+
+    private async Task RequestPasswordResetAsync(MauiEntry emailEntry, Layout form)
+    {
+        if (_isAuthRequestInFlight)
+        {
+            return;
+        }
+
+        _isAuthRequestInFlight = true;
+        try
+        {
+            var email = await DisplayPromptAsync("Herstel jou wagwoord",
+                "Na watter e-posadres moet ons die herstelskakel stuur?",
+                accept: "Stuur skakel", cancel: "Kanselleer", keyboard: Keyboard.Email,
+                initialValue: emailEntry.Text?.Trim() ?? string.Empty);
+            if (email is null)
+            {
+                return;
+            }
+
+            email = email.Trim();
+            emailEntry.Text = email;
+            if (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out var address) ||
+                !string.Equals(address.Address, email, StringComparison.Ordinal))
+            {
+                SetStatus("Gebruik asseblief 'n geldige e-posadres.", isError: true);
+                return;
+            }
+
+            form.IsEnabled = false;
+            SetStatus("Ons vra jou herstelskakel aan…");
+            SetStatus(await _apiClient.RequestPasswordResetAsync(email));
+        }
+        catch (Exception)
+        {
+            SetStatus("Kon nie die herstelskakel aanvra nie. Probeer asseblief later weer.", isError: true);
+        }
+        finally
+        {
+            form.IsEnabled = true;
+            _isAuthRequestInFlight = false;
+        }
     }
 
     private void DetachStatusLabel()

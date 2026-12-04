@@ -765,6 +765,13 @@ public sealed class MobileApiClient
         return (true, result?.Message ?? "Welkom terug!");
     }
 
+    public async Task<string> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var result = await PostAsync<AuthResponse>("/api/auth/password-reset/request",
+            new { email = email.Trim() }, cancellationToken, flushQueuedListens: false);
+        return result?.Message ?? "As daardie e-posadres by Schink geregistreer is, het ons 'n herstelskakel gestuur.";
+    }
+
     public Uri BuildGoogleSignInStartUri() =>
         BuildUri(GoogleStartPath);
 
