@@ -178,7 +178,10 @@ public sealed record SubscriberProfile(
     string? MobileNumber,
     string? ProfileImageUrl,
     string? ProfileImageObjectKey,
-    string? ProfileImageContentType);
+    string? ProfileImageContentType)
+{
+    internal bool IsPersisted { get; init; } = true;
+}
 public sealed record SubscriptionCodeSignupPreviewResult(
     bool IsValid,
     string? ErrorMessage = null,

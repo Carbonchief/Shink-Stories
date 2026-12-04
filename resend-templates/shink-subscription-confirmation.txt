@@ -1,0 +1,43 @@
+Hallo {{{CUSTOMER_NAME_TEXT}}} 🐭
+
+Baie welkom by Schink Stories! Ons is opgewonde om julle deel van ons storiefamilie te hê.
+Jou {{{PLAN_NAME_TEXT}}} intekening is aktief.
+
+Het jy geweet jy kan ons stories ook OFFLINE luister?
+
+Laai die amptelike Schink Stories-toep af en geniet julle gunstelingstories enige tyd, enige plek. Selfs wanneer daar nie internet of sein is nie!
+
+Laai die toep hier af:
+
+🍎 Apple App Store:
+https://apps.apple.com/app/id6796732836
+
+🤖 Google Play:
+https://play.google.com/store/apps/details?id=com.schink.stories.mobile&hl=af
+
+Hoe werk dit?
+
+1. Laai die Schink Stories-toep af.
+2. Teken in met dieselfde rekening waarmee jy op ons webtuiste aangesluit het.
+3. Laai julle gunstelingstories af.
+4. Luister wanneer en waar julle wil, selfs OFFLINE!
+
+Onthou, julle intekening gee julle toegang tot ons groeiende versameling oorspronklike Afrikaanse luisterstories.
+
+Jou intekening
+Plan: {{{PLAN_NAME_TEXT}}}
+Bedrag betaal: {{{AMOUNT}}}
+Betaalritme: {{{BILLING_LABEL_TEXT}}}
+Volgende hernuwing: {{{NEXT_RENEWAL_DATE}}}
+Betaalverskaffer: {{{PAYMENT_PROVIDER_TEXT}}}
+Verwysing: {{{PAYMENT_REFERENCE_TEXT}}}
+
+Bestuur jou rekening: {{{BILLING_URL}}}
+
+Lekker luister!
+Sien julle vir storietyd! 🐭
+Die Schink Stories-span
+
+Vrae? Skryf aan {{{SUPPORT_EMAIL}}}.
+Hierdie is 'n transaksionele e-pos oor jou intekening.
+© 2023 Schink

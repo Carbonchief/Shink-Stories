@@ -12,6 +12,26 @@ namespace Shink.Tests;
 public sealed class ResendAdminOpsAlertDeliveryTests
 {
     [TestMethod]
+    public async Task GratisWelcome_UsesPublishedTemplateAndStableRecipientKey()
+    {
+        var handler = new DeliveryHandler();
+        var service = CreateService(handler);
+        await service.SendGratisAccountWelcomeAsync("ouer@example.com", "Jan & Mia", default);
+        await service.SendGratisAccountWelcomeAsync("OUER@example.com", "Jan & Mia", default);
+        Assert.HasCount(2, handler.ProviderKeys);
+        Assert.AreEqual(handler.ProviderKeys[0], handler.ProviderKeys[1]);
+        using var payload = JsonDocument.Parse(handler.ProviderPayloads[0]);
+        var root = payload.RootElement;
+        Assert.AreEqual("ouer@example.com", root.GetProperty("to")[0].GetString());
+        var template = root.GetProperty("template");
+        Assert.AreEqual("shink-gratis-rekening-welkom", template.GetProperty("id").GetString());
+        var variables = template.GetProperty("variables");
+        Assert.AreEqual("Jan &amp; Mia", variables.GetProperty("CUSTOMER_NAME_HTML").GetString());
+        Assert.AreEqual("Jan & Mia", variables.GetProperty("CUSTOMER_NAME_TEXT").GetString());
+        Assert.AreEqual("ops@example.com", variables.GetProperty("SUPPORT_EMAIL").GetString());
+    }
+
+    [TestMethod]
     public async Task Alert_AlreadyDelivered_IsSuppressedAcrossServiceInstancesAndChangedTimestamps()
     {
         var handler = new DeliveryHandler();

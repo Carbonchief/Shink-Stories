@@ -13,7 +13,7 @@ public sealed partial class ResendSubscriptionNotificationEmailService(
     HttpClient httpClient,
     IOptions<ResendOptions> resendOptions,
     ILogger<ResendSubscriptionNotificationEmailService> logger,
-    IOptions<SupabaseOptions> supabaseOptions) : ISubscriptionNotificationEmailService
+    IOptions<SupabaseOptions> supabaseOptions) : ISubscriptionNotificationEmailService, IGratisAccountWelcomeSender
 {
     private static readonly CultureInfo AfrikaansCulture = CultureInfo.GetCultureInfo("af-ZA");
 
@@ -21,6 +21,25 @@ public sealed partial class ResendSubscriptionNotificationEmailService(
     private readonly ResendOptions _options = resendOptions.Value;
     private readonly ILogger<ResendSubscriptionNotificationEmailService> _logger = logger;
     private readonly SupabaseOptions _supabaseOptions = supabaseOptions.Value;
+
+    public async Task SendGratisAccountWelcomeAsync(string email, string? firstName, CancellationToken cancellationToken)
+    {
+        var templateId = _options.Templates.GratisAccountWelcomeTemplateId;
+        if (!IsCustomerTemplateConfigured(templateId, email, "free account welcome"))
+        {
+            return;
+        }
+
+        var name = ResolveCustomerName(firstName, null);
+        var variables = new Dictionary<string, object?>
+        {
+            ["CUSTOMER_NAME_HTML"] = Html(name),
+            ["CUSTOMER_NAME_TEXT"] = name,
+            ["SUPPORT_EMAIL"] = ResolveSupportEmail()
+        };
+        await SendTemplateEmailAsync(email.Trim(), templateId, variables,
+            $"gratis-account-welcome/{HashKey(email.Trim().ToLowerInvariant())}", "free account welcome", cancellationToken);
+    }
 
     public async Task SendSubscriptionConfirmationAsync(
         SubscriptionConfirmationEmailRequest request,

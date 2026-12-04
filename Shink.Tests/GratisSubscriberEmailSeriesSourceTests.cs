@@ -13,7 +13,7 @@ public class GratisSubscriberEmailSeriesSourceTests
         var program = File.ReadAllText(GetRepoPath("Shink", "Program.cs"));
 
         StringAssert.Contains(signup, "<InputCheckbox id=\"signup-email-consent\"");
-        StringAssert.Contains(signup, "Ontvang Schink-e-posse");
+        StringAssert.Contains(signup, "Ontvang nuus en storiewenke per e-pos");
         StringAssert.Contains(signup, "SelectedPlan is null && SignUpForm.MarketingConsent");
         StringAssert.Contains(signup, "public bool MarketingConsent { get; set; } = true;");
         var consentPropertyIndex = signup.IndexOf("public bool MarketingConsent", StringComparison.Ordinal);
@@ -24,10 +24,8 @@ public class GratisSubscriberEmailSeriesSourceTests
             consentPropertyWindow.Contains("[Required", StringComparison.Ordinal),
             "The marketing checkbox must remain optional so a person can opt out.");
 
-        StringAssert.Contains(program, "request.MarketingConsent &&");
         StringAssert.Contains(program, "string.IsNullOrWhiteSpace(request.SelectedTierCode)");
-        StringAssert.Contains(program, "HasActivePaidSubscriptionAsync(signedInEmail");
-        StringAssert.Contains(program, "gratisSubscriberEmailSequenceService.TryStartAsync(");
+        StringAssert.Contains(program, "welcomeEmails.TryStartAsync(signedInEmail, request.MarketingConsent, isNewGratisAccount");
     }
 
     [TestMethod]

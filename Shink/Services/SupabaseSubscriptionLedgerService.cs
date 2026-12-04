@@ -2017,7 +2017,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             var profile = profiles.FirstOrDefault();
             if (profile is null)
             {
-                return new SubscriberProfile(normalizedEmail, null, null, null, null, null, null, null);
+                return new SubscriberProfile(normalizedEmail, null, null, null, null, null, null, null) { IsPersisted = false };
             }
 
             return new SubscriberProfile(

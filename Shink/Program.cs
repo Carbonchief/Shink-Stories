@@ -212,7 +212,8 @@ builder.Services.AddHttpClient<ISubscriptionNotificationEmailService, ResendSubs
 builder.Services.AddHttpClient<ISubscriptionPaymentRecoveryEmailService, ResendSubscriptionPaymentRecoveryEmailService>();
 builder.Services.AddHttpClient<ISchoolSeatNotificationEmailService, ResendSchoolSeatNotificationEmailService>();
 builder.Services.AddHttpClient<IGratisSubscriberEmailSequenceService, ResendGratisSubscriberEmailSequenceService>();
-builder.Services.AddScoped<MobileSignupWelcomeEmailService>();
+builder.Services.AddHttpClient<IGratisAccountWelcomeSender, ResendSubscriptionNotificationEmailService>();
+builder.Services.AddScoped<GratisSignupWelcomeEmailService>();
 builder.Services.AddHttpClient<IAbandonedCartRecoveryService, SupabaseAbandonedCartRecoveryService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<IStoryTrackingService, SupabaseStoryTrackingService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<IEngagementTrackingService, SupabaseEngagementTrackingService>().WithSupabaseResponseCompression();
@@ -2444,6 +2445,7 @@ app.MapGet("/auth/callback", async (
     IAuthSessionService authSessionService,
     IAdminManagementService adminManagementService,
     ISubscriptionLedgerService subscriptionLedgerService,
+    GratisSignupWelcomeEmailService welcomeEmails,
     IDataProtectionProvider dataProtectionProvider,
     IOptions<SiteOptions> siteOptions,
     HttpContext httpContext) =>
@@ -2522,8 +2524,9 @@ app.MapGet("/auth/callback", async (
     }
 
     var signedInEmail = exchangeResult.UserEmail;
-    var isNewSubscriber = await subscriptionLedgerService.GetSubscriberProfileAsync(
-        signedInEmail, httpContext.RequestAborted) is null;
+    var profileBeforeSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
+        signedInEmail, httpContext.RequestAborted);
+    var isNewSubscriber = profileBeforeSignIn is { IsPersisted: false };
     var profileStored = await subscriptionLedgerService.UpsertSubscriberProfileAsync(
         signedInEmail,
         exchangeResult.FirstName,
@@ -2555,7 +2558,13 @@ app.MapGet("/auth/callback", async (
         GetSafeAuthReturnUrl(requestedReturnUrl) ??
         await ResolvePostAuthRedirectPathAsync(subscriptionLedgerService, signedInEmail, httpContext.RequestAborted);
 
-    return Results.Redirect(isNewSubscriber
+    if (isNewSubscriber && !redirectPath.StartsWith("/betaal/", StringComparison.OrdinalIgnoreCase))
+    {
+        await welcomeEmails.TryStartAsync(signedInEmail, marketingConsent: false, isNewGratisAccount: true,
+            exchangeResult.FirstName, exchangeResult.LastName, httpContext.RequestAborted);
+    }
+
+    return Results.Redirect(profileBeforeSignIn is null
         ? ProfileAvatarCatalog.AfterFirstSignIn(redirectPath)
         : redirectPath);
 });
@@ -2684,10 +2693,9 @@ app.MapGet("/auth/mobile/google/callback", async (
     }
 
     var signedInEmail = exchangeResult.UserEmail;
-    var requiresAvatarSelection = await subscriptionLedgerService.GetSubscriberProfileAsync(
-        signedInEmail, httpContext.RequestAborted) is null;
-    var isNewGratisAccount = !await subscriptionLedgerService.HasActiveSubscriptionForTierAsync(
-        signedInEmail, "gratis", httpContext.RequestAborted);
+    var profileBeforeSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
+        signedInEmail, httpContext.RequestAborted);
+    var isNewGratisAccount = profileBeforeSignIn is { IsPersisted: false };
 
     var profileStored = await subscriptionLedgerService.UpsertSubscriberProfileAsync(
         signedInEmail,
@@ -2719,7 +2727,7 @@ app.MapGet("/auth/mobile/google/callback", async (
         IsNewGratisAccount: isNewGratisAccount,
         FirstName: exchangeResult.FirstName,
         LastName: exchangeResult.LastName,
-        RequiresAvatarSelection: requiresAvatarSelection)));
+        RequiresAvatarSelection: profileBeforeSignIn is null)));
 
     return Results.Redirect(BuildMobileGoogleAuthCallbackUrl(mobileToken, errorMessage: null, useCustomSchemeCallback));
 });
@@ -3132,7 +3140,7 @@ app.MapPost("/api/auth/signup", async (
     IAuthSessionService authSessionService,
     IAdminManagementService adminManagementService,
     ISubscriptionLedgerService subscriptionLedgerService,
-    IGratisSubscriberEmailSequenceService gratisSubscriberEmailSequenceService,
+    GratisSignupWelcomeEmailService welcomeEmails,
     HttpContext httpContext) =>
 {
     request = request with
@@ -3246,18 +3254,6 @@ app.MapPost("/api/auth/signup", async (
         discountCodeApplied = true;
     }
 
-    if (request.MarketingConsent && !isDiscountedCheckout &&
-        string.IsNullOrWhiteSpace(request.SelectedTierCode) &&
-        gratisProvisioned &&
-        !await subscriptionLedgerService.HasActivePaidSubscriptionAsync(signedInEmail, httpContext.RequestAborted))
-    {
-        await gratisSubscriberEmailSequenceService.TryStartAsync(
-            signedInEmail,
-            request.FirstName,
-            request.LastName,
-            httpContext.RequestAborted);
-    }
-
     var signInCookieResult = await SignInUserAsync(httpContext, signedInEmail, authSessionService, adminManagementService, subscriptionLedgerService, httpContext.RequestServices.GetRequiredService<IWordPressMigrationService>());
     if (!signInCookieResult.IsSuccess)
     {
@@ -3265,6 +3261,11 @@ app.MapPost("/api/auth/signup", async (
             new { message = signInCookieResult.ErrorMessage ?? "Jou rekening is geskep, maar ons kon nie nou jou sessie begin nie. Probeer asseblief weer teken in." },
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
+
+    var isNewGratisAccount = gratisProvisioned && string.IsNullOrWhiteSpace(request.SelectedTierCode) &&
+        string.IsNullOrWhiteSpace(request.DiscountCode);
+    await welcomeEmails.TryStartAsync(signedInEmail, request.MarketingConsent, isNewGratisAccount,
+        request.FirstName, request.LastName, httpContext.RequestAborted);
 
     return Results.Ok(new
     {
@@ -3836,7 +3837,7 @@ app.MapPost("/api/mobile/auth/google/complete", async (
     IAdminManagementService adminManagementService,
     ISubscriptionLedgerService subscriptionLedgerService,
     IStoryFavoriteService storyFavoriteService,
-    MobileSignupWelcomeEmailService welcomeEmails) =>
+    GratisSignupWelcomeEmailService welcomeEmails) =>
 {
     if (!IsMobileAppRequest(httpContext))
     {
@@ -3905,7 +3906,7 @@ app.MapPost("/api/mobile/auth/apple/complete", async (
     IAdminManagementService adminManagementService,
     ISubscriptionLedgerService subscriptionLedgerService,
     IStoryFavoriteService storyFavoriteService,
-    MobileSignupWelcomeEmailService welcomeEmails) =>
+    GratisSignupWelcomeEmailService welcomeEmails) =>
 {
     if (!IsMobileAppRequest(httpContext))
     {
@@ -3936,12 +3937,10 @@ app.MapPost("/api/mobile/auth/apple/complete", async (
     }
 
     var signedInEmail = exchangeResult.UserEmail;
-    var isNewGratisAccount = !await subscriptionLedgerService.HasActiveSubscriptionForTierAsync(
-        signedInEmail, "gratis", httpContext.RequestAborted);
-
     var existingProfile = await subscriptionLedgerService.GetSubscriberProfileAsync(
         signedInEmail,
         httpContext.RequestAborted);
+    var isNewGratisAccount = existingProfile is { IsPersisted: false };
     var firstName = TrimOrNull(request.FirstName) ?? existingProfile?.FirstName;
     var lastName = TrimOrNull(request.LastName) ?? existingProfile?.LastName;
     var displayName = TrimOrNull(request.DisplayName) ?? existingProfile?.DisplayName;

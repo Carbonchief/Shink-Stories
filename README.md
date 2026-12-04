@@ -16,13 +16,14 @@ SIGNING_IDENTITY="Apple Development: Name (TEAMID)" ./scripts/install-on-iphone.
 
 ### Mobile signup email consent
 
-The native signup screen offers an optional, initially checked “Ontvang Schink-e-posse” checkbox
+The native signup screen offers an optional, initially checked “Ontvang nuus en storiewenke per e-pos” checkbox
 for email/password, Apple, and Google registration. Email registration passes the choice
 to `/api/auth/signup`; Apple and Google completion requests carry `marketingConsent`
 (default `false` for older clients). Ordinary sign-in never opts a user in.
 
-For social registration, the backend captures whether the account already had active
-free access before provisioning it. Google carries that fact and the profile names in
+New free accounts receive a one-time account welcome with the app links. The checkbox
+controls the optional Oortjies series. For social registration, the backend checks for
+a new subscriber before provisioning the profile. Google carries that fact and the profile names in
 the existing protected, two-minute handoff token. Only a consenting new free account,
 with no active paid subscription, enters the existing Resend six-day welcome automation.
 Existing Resend unsubscribes remain respected, and store purchases retain the existing

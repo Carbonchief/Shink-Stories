@@ -6,7 +6,7 @@ using Shink.Services;
 namespace Shink.Tests;
 
 [TestClass]
-public sealed class MobileSignupWelcomeEmailServiceTests
+public sealed class GratisSignupWelcomeEmailServiceTests
 {
     [TestMethod]
     [DataRow(false, true, false, 0)]
@@ -19,11 +19,12 @@ public sealed class MobileSignupWelcomeEmailServiceTests
         var ledger = DispatchProxy.Create<ISubscriptionLedgerService, LedgerProxy>();
         ((LedgerProxy)(object)ledger).Paid = paid;
         var emails = new RecordingEmails();
-        var service = new MobileSignupWelcomeEmailService(ledger, emails,
-            NullLogger<MobileSignupWelcomeEmailService>.Instance);
+        var service = new GratisSignupWelcomeEmailService(ledger, emails, emails,
+            NullLogger<GratisSignupWelcomeEmailService>.Instance);
 
         await service.TryStartAsync("ouer@example.com", consent, isNew, "Ouer", "Van");
 
+        Assert.AreEqual(isNew && !paid ? 1 : 0, emails.WelcomeCalls);
         Assert.AreEqual(expectedCalls, emails.Calls);
         if (expectedCalls > 0)
         {
@@ -31,7 +32,7 @@ public sealed class MobileSignupWelcomeEmailServiceTests
             Assert.AreEqual("Ouer", emails.FirstName);
             Assert.AreEqual("Van", emails.LastName);
         }
-        Assert.AreEqual(consent && isNew ? 1 : 0, ((LedgerProxy)(object)ledger).Checks);
+        Assert.AreEqual(isNew ? 1 : 0, ((LedgerProxy)(object)ledger).Checks);
     }
 
     [TestMethod]
@@ -39,8 +40,8 @@ public sealed class MobileSignupWelcomeEmailServiceTests
     {
         var ledger = DispatchProxy.Create<ISubscriptionLedgerService, LedgerProxy>();
         var emails = new RecordingEmails { Throw = true };
-        var service = new MobileSignupWelcomeEmailService(ledger, emails,
-            NullLogger<MobileSignupWelcomeEmailService>.Instance);
+        var service = new GratisSignupWelcomeEmailService(ledger, emails, emails,
+            NullLogger<GratisSignupWelcomeEmailService>.Instance);
 
         await service.TryStartAsync("ouer@example.com", true, true, null, null);
 
@@ -59,8 +60,16 @@ public sealed class MobileSignupWelcomeEmailServiceTests
         }
     }
 
-    private sealed class RecordingEmails : IGratisSubscriberEmailSequenceService
+    private sealed class RecordingEmails : IGratisSubscriberEmailSequenceService, IGratisAccountWelcomeSender
     {
+        public int WelcomeCalls { get; private set; }
+        public Task SendGratisAccountWelcomeAsync(string email, string? firstName, CancellationToken cancellationToken)
+        {
+            Assert.AreEqual("ouer@example.com", email);
+            WelcomeCalls++;
+            return Task.CompletedTask;
+        }
+
         public int Calls { get; private set; }
         public string? Email { get; private set; }
         public string? FirstName { get; private set; }

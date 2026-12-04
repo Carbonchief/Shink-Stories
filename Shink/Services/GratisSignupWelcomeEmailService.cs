@@ -1,10 +1,15 @@
 namespace Shink.Services;
 
-/// <summary>Enrols consenting new mobile free accounts in the shared welcome series.</summary>
-public sealed class MobileSignupWelcomeEmailService(
+public interface IGratisAccountWelcomeSender
+{
+    Task SendGratisAccountWelcomeAsync(string email, string? firstName, CancellationToken cancellationToken);
+}
+
+public sealed class GratisSignupWelcomeEmailService(
     ISubscriptionLedgerService ledger,
+    IGratisAccountWelcomeSender welcome,
     IGratisSubscriberEmailSequenceService emails,
-    ILogger<MobileSignupWelcomeEmailService> logger)
+    ILogger<GratisSignupWelcomeEmailService> logger)
 {
     public async Task TryStartAsync(
         string email,
@@ -14,7 +19,7 @@ public sealed class MobileSignupWelcomeEmailService(
         string? lastName,
         CancellationToken cancellationToken = default)
     {
-        if (!marketingConsent || !isNewGratisAccount)
+        if (!isNewGratisAccount)
         {
             return;
         }
@@ -26,10 +31,16 @@ public sealed class MobileSignupWelcomeEmailService(
                 return;
             }
 
+            await welcome.SendGratisAccountWelcomeAsync(email, firstName, cancellationToken);
+            if (!marketingConsent)
+            {
+                return;
+            }
+
             var result = await emails.TryStartAsync(email, firstName, lastName, cancellationToken);
             if (result == GratisSubscriberSequenceStartResult.Failed)
             {
-                logger.LogWarning("Mobile welcome email enrollment failed; authentication remains successful.");
+                logger.LogWarning("Free signup email processing failed; authentication remains successful.");
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -38,7 +49,7 @@ public sealed class MobileSignupWelcomeEmailService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Mobile welcome email enrollment failed; authentication remains successful.");
+            logger.LogWarning(exception, "Free signup email processing failed; authentication remains successful.");
         }
     }
 }

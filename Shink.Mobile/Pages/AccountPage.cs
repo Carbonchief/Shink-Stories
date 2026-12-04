@@ -586,7 +586,7 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
         var emailConsent = new CheckBox { IsChecked = true, Color = Color.FromArgb("#243238") };
         var emailConsentLabel = new Label
         {
-            Text = "Ontvang Schink-e-posse",
+            Text = "Ontvang nuus en storiewenke per e-pos",
             TextColor = Color.FromArgb("#243238"),
             FontSize = isSignup ? 12 : 14,
             FontFamily = isSignup ? "Poppins" : null,
@@ -604,7 +604,7 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
         };
         emailConsentRow.Add(emailConsent, 0, 0);
         emailConsentRow.Add(emailConsentLabel, 1, 0);
-        SemanticProperties.SetDescription(emailConsent, "Ontvang Schink-e-posse, opsioneel");
+        SemanticProperties.SetDescription(emailConsent, "Ontvang nuus en storiewenke per e-pos, opsioneel");
         if (isSignup)
         {
             emailConsent.Color = Color.FromArgb("#00865D");
