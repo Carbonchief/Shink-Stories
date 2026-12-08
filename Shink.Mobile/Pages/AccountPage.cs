@@ -699,9 +699,18 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
                 SetGoogleSubmitLoading(googleButton, googleLabel, googleSpinner, loginEmailEntry, loginPasswordEntry, loginButton, isLoading: true);
                 try
                 {
-                    var result = await WebAuthenticator.Default.AuthenticateAsync(
-                        _apiClient.BuildGoogleSignInStartUri(),
-                        new Uri(MobileApiClient.GoogleCallbackUrl));
+                    WebAuthenticatorResult result;
+                    try
+                    {
+                        result = await WebAuthenticator.Default.AuthenticateAsync(
+                            _apiClient.BuildGoogleSignInStartUri(),
+                            new Uri(MobileApiClient.GoogleCallbackUrl));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        SetStatus(null);
+                        return;
+                    }
 
                     if (result.Properties.TryGetValue("error", out var errorMessage) &&
                         !string.IsNullOrWhiteSpace(errorMessage))
@@ -720,10 +729,6 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
                     var signInResult = await _apiClient.CompleteGoogleSignInAsync(token,
                         marketingConsent: false);
                     await FinishAuthenticationAsync(signInResult);
-                }
-                catch (TaskCanceledException)
-                {
-                    SetStatus(null);
                 }
                 catch (Exception ex)
                 {
@@ -773,10 +778,6 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
                         result.DisplayName,
                         marketingConsent: false);
                     await FinishAuthenticationAsync(signInResult);
-                }
-                catch (TaskCanceledException)
-                {
-                    SetStatus(null);
                 }
                 catch (Exception ex)
                 {
@@ -1652,8 +1653,14 @@ public sealed class AccountPage : ContentPage, IQueryAttributable
 
     private async Task FinishAuthenticationAsync((bool IsSuccess, string Message) result)
     {
-        await RefreshSessionAsync(result.Message);
-        if (!result.IsSuccess || !_sessionState.Current.IsSignedIn) return;
+        ApplySessionState();
+        if (!result.IsSuccess || !_sessionState.Current.IsSignedIn)
+        {
+            SetStatus("Kon nie jou aanmeldsessie bevestig nie. Teken asseblief weer in.", isError: true);
+            return;
+        }
+
+        SetStatus(result.Message);
 
         await _push.OfferAfterSignInAsync(_sessionState.Current.Email);
         await OpenPostAuthenticationDestinationAsync();

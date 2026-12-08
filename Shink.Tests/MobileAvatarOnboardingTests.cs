@@ -10,6 +10,19 @@ namespace Shink.Tests;
 public sealed class MobileAvatarOnboardingTests
 {
     [TestMethod]
+    [DataRow(false, "listener@example.com", "listener@example.com", false)]
+    [DataRow(true, null, "listener@example.com", false)]
+    [DataRow(true, "", null, false)]
+    [DataRow(true, "other@example.com", "listener@example.com", false)]
+    [DataRow(true, "listener@example.com", " LISTENER@example.com ", true)]
+    [DataRow(true, "relay@example.com", null, true)]
+    public void CookieSession_ConfirmsOnlyAnAuthenticatedMatchingAccount(bool signedIn, string? email, string? expectedEmail, bool confirmed)
+    {
+        var session = Session() with { IsSignedIn = signedIn, Email = email };
+        Assert.AreEqual(confirmed, session.ConfirmsSignIn(expectedEmail));
+    }
+
+    [TestMethod]
     public void RefreshSession_KeepsPendingAvatarSelectionForSameAccount()
     {
         var pending = Session() with { RequiresAvatarSelection = true };

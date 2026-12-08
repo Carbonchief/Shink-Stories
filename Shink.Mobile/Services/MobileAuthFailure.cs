@@ -14,6 +14,7 @@ public sealed class MobileAuthRequestException(
 
 public static class MobileAuthFailure
 {
+    internal const string TimeoutMessage = "Die aanmelddiens het te lank geneem om te antwoord. Probeer asseblief weer.";
     public const string RequestIdHeader = "X-Schink-Request-Id";
     private const string FailureReasonHeader = "X-Schink-Auth-Reason";
 
@@ -53,6 +54,9 @@ public static class MobileAuthFailure
         };
 
         // Proxy HTML/plain text is never a useful sign-in instruction.
+        if (response.StatusCode is System.Net.HttpStatusCode.GatewayTimeout or System.Net.HttpStatusCode.RequestTimeout)
+            return new(TimeoutMessage, (int)response.StatusCode, requestId, "timeout", bodyKind);
+
         message ??= reason switch
         {
             "invalid_credentials" => "Ongeldige e-pos of wagwoord. Probeer asseblief weer.",

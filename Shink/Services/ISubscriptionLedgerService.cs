@@ -181,6 +181,9 @@ public sealed record SubscriberProfile(
     string? ProfileImageContentType)
 {
     internal bool IsPersisted { get; init; } = true;
+
+    // A null result means the lookup failed; a missing row has an explicit placeholder.
+    internal static bool IsFirstSignIn(SubscriberProfile? profile) => profile is { IsPersisted: false };
 }
 public sealed record SubscriptionCodeSignupPreviewResult(
     bool IsValid,

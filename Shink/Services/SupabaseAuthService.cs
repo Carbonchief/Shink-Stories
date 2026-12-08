@@ -42,7 +42,9 @@ public sealed class SupabaseAuthService(
             failureFallbackMessage: "Kon nie in teken nie. Kontroleer jou e-pos en wagwoord en probeer weer.",
             requestActionName: "sign-in",
             cancellationToken);
-        if (signInResult.IsSuccess)
+        // Older auth servers may return a generic credential rejection. An outage or throttle
+        // should go straight back to the caller without a second lookup in the same service.
+        if (signInResult.IsSuccess || signInResult.DiagnosticReason is not ("invalid_credentials" or "auth_rejected"))
         {
             return signInResult;
         }
@@ -89,10 +91,9 @@ public sealed class SupabaseAuthService(
         if (migratedSignInResult.IsSuccess)
         {
             await _wordPressMigrationService.MarkPasswordMigratedAsync(importedUser.WordPressUserId, cancellationToken);
-            return migratedSignInResult;
         }
 
-        return signInResult;
+        return migratedSignInResult;
     }
 
     public async Task<SupabaseSignInResult> SignUpWithPasswordAsync(
@@ -922,6 +923,10 @@ public sealed class SupabaseAuthService(
         try
         {
             response = await _httpClient.SendAsync(request, cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return SupabaseSignInResult.Failure("Die aanmelddiens het te lank geneem om te antwoord. Probeer asseblief weer.", "auth_unavailable");
         }
         catch (HttpRequestException exception)
         {

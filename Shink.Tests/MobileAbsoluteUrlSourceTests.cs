@@ -1479,6 +1479,32 @@ public class MobileAbsoluteUrlSourceTests
     }
 
     [TestMethod]
+    public void AllMobileLoginMethodsVerifyTheCookieBeforeReportingSuccess()
+    {
+        var client = File.ReadAllText(GetRepoPath("Shink.Mobile", "Services", "MobileApiClient.cs"));
+        foreach (var method in new[] { "SignInAsync", "CompleteGoogleSignInAsync", "CompleteAppleSignInAsync", "SignUpAsync" })
+        {
+            var start = client.IndexOf($"> {method}(", StringComparison.Ordinal);
+            Assert.IsTrue(start >= 0, method);
+            var end = client.IndexOf("\n    }", start, StringComparison.Ordinal);
+            var body = client[start..end];
+            StringAssert.Contains(body, "return await CompleteAuthenticationAsync(");
+            Assert.DoesNotContain("_analytics.TrackEvent", body);
+        }
+
+        var completion = client.IndexOf("> CompleteAuthenticationAsync(", StringComparison.Ordinal);
+        var check = client.IndexOf("await RefreshSessionAsync(requiresAvatarSelection, confirmSignIn: true", completion, StringComparison.Ordinal);
+        var track = client.IndexOf("_analytics.TrackEvent(", completion, StringComparison.Ordinal);
+        Assert.IsTrue(check > completion && track > check);
+        StringAssert.Contains(client, "session?.ConfirmsSignIn(expectedEmail) != true");
+
+        var program = File.ReadAllText(GetRepoPath("Shink", "Program.cs"));
+        var startSession = program.IndexOf("app.MapGet(\"/api/mobile/session\"", StringComparison.Ordinal);
+        var endSession = program.IndexOf("}).DisableAntiforgery();", startSession, StringComparison.Ordinal);
+        StringAssert.Contains(program[startSession..endSession], "CacheControl = \"private, no-store\"");
+    }
+
+    [TestMethod]
     public void MobileSignInSupportsGoogleOAuthDeepLinkFlow()
     {
         var accountPage = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "AccountPage.cs"));
@@ -1514,6 +1540,10 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(iOSAppDelegate, "WebAuthenticator.Default.ContinueUserActivity(application, userActivity, completionHandler)");
         StringAssert.Contains(iOSInfo, "<string>schinkstories</string>");
         StringAssert.Contains(androidManifest, "android:allowBackup=\"false\"");
+        var mainActivity = File.ReadAllText(GetRepoPath("Shink.Mobile", "Platforms", "Android", "MainActivity.cs"));
+        StringAssert.Contains(androidManifest, "android.support.customtabs.action.CustomTabsService");
+        StringAssert.Contains(mainActivity, "protected override void OnResume()");
+        StringAssert.Contains(mainActivity, "WebAuthenticator.Default.OnResume(returnWithoutCallback)");
         StringAssert.Contains(androidCallback, "WebAuthenticatorCallbackActivity");
         StringAssert.Contains(androidCallback, "AutoVerify = true");
         StringAssert.Contains(androidCallback, "DataScheme = \"https\"");

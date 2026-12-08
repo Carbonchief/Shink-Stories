@@ -15,7 +15,12 @@ public sealed record MobileSession(
     string SignupUrl,
     string PlansUrl,
     bool RequiresAvatarSelection = false,
-    bool SupportsProfileAvatars = false);
+    bool SupportsProfileAvatars = false)
+{
+    public bool ConfirmsSignIn(string? expectedEmail) =>
+        IsSignedIn && !string.IsNullOrWhiteSpace(Email) &&
+        (expectedEmail is null || string.Equals(Email, expectedEmail.Trim(), StringComparison.OrdinalIgnoreCase));
+}
 
 public sealed record MobilePlansResponse(IReadOnlyList<MobilePlan> Plans);
 

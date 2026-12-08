@@ -12,6 +12,19 @@ public sealed class MobileAuthFailureTests
     private const string ServerId = "019a1234567840008000123456789002";
 
     [TestMethod]
+    [DataRow(408)]
+    [DataRow(504)]
+    public void TimedOutLogin_GivesRetryInstructionsWithoutDisplayingProxyContent(int status)
+    {
+        using var response = new HttpResponseMessage((HttpStatusCode)status);
+        response.Headers.Add("X-Schink-Auth-Reason", "server_error");
+        var failure = MobileAuthFailure.Create(response, """{"message":"private proxy details"}""", ClientId);
+        Assert.AreEqual("timeout", failure.Reason);
+        Assert.AreEqual(MobileAuthFailure.TimeoutMessage, failure.Message);
+        Assert.AreEqual(ClientId, failure.RequestId);
+    }
+
+    [TestMethod]
     public void Create_Empty400_ShowsRetryInstructionsAndRetainsDiagnosticDetails()
     {
         using var response = new HttpResponseMessage(HttpStatusCode.BadRequest);

@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Content.PM;
 using Android.OS;
+using Microsoft.Maui.Authentication;
 
 namespace Shink.Mobile;
 
@@ -21,6 +22,15 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         Platforms.Android.MobilePushMessagingService.HandleNotificationIntent(Intent);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        // A standalone browser can return via Back without launching the callback activity.
+        // MAUI ignores this once a real callback has already completed the pending request.
+        using var returnWithoutCallback = new global::Android.Content.Intent();
+        WebAuthenticator.Default.OnResume(returnWithoutCallback);
     }
 
     protected override void OnNewIntent(global::Android.Content.Intent? intent)

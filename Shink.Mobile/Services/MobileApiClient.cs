@@ -330,6 +330,7 @@ public sealed class MobileApiClient
     private readonly MobileAppSettings _settings;
     private readonly SessionState _sessionState;
     private readonly MobileAnalyticsService _analytics;
+    private readonly SemaphoreSlim _sessionRefreshLock = new(1, 1);
     private readonly SemaphoreSlim _authCookieStorageLock = new(1, 1);
     private readonly SemaphoreSlim _luisterCacheLock = new(1, 1);
     private readonly SemaphoreSlim _charactersCacheLock = new(1, 1);
@@ -390,13 +391,38 @@ public sealed class MobileApiClient
 
     public void ResumeImageCacheActivity() => _imageCacheWorkers.Resume();
 
-    public async Task<MobileSession> GetSessionAsync(CancellationToken cancellationToken = default, bool requiresAvatarSelection = false)
+    public Task<MobileSession> GetSessionAsync(CancellationToken cancellationToken = default, bool requiresAvatarSelection = false) =>
+        RefreshSessionAsync(requiresAvatarSelection, confirmSignIn: false, expectedEmail: null, cancellationToken);
+
+    private async Task<MobileSession> RefreshSessionAsync(bool requiresAvatarSelection, bool confirmSignIn,
+        string? expectedEmail, CancellationToken cancellationToken)
     {
-        var session = await GetAsync<MobileSession>("/api/mobile/session", cancellationToken)
-            ?? new MobileSession(false, null, null, null, null, null, null, false, false, Array.Empty<string>(), string.Empty, string.Empty, string.Empty);
-        _sessionState.Update(session with { RequiresAvatarSelection = requiresAvatarSelection });
-        return _sessionState.Current;
+        // A slow guest refresh must finish before a newer authenticated result is installed.
+        await _sessionRefreshLock.WaitAsync(cancellationToken);
+        try
+        {
+            var session = await GetAsync<MobileSession>("/api/mobile/session", cancellationToken);
+            if (confirmSignIn && session?.ConfirmsSignIn(expectedEmail) != true)
+            {
+                _sessionState.Update(GuestSession());
+                throw new InvalidOperationException("Kon nie jou aanmeldsessie bevestig nie. Teken asseblief weer in.");
+            }
+
+            _sessionState.Update((session ?? GuestSession()) with { RequiresAvatarSelection = requiresAvatarSelection });
+            return _sessionState.Current;
+        }
+        catch (OperationCanceledException ex) when (confirmSignIn && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(MobileAuthFailure.TimeoutMessage, ex);
+        }
+        finally
+        {
+            _sessionRefreshLock.Release();
+        }
     }
+
+    private static MobileSession GuestSession() =>
+        new(false, null, null, null, null, null, null, false, false, Array.Empty<string>(), string.Empty, string.Empty, string.Empty);
 
     public Task<MobileHomeResponse?> GetHomeAsync(CancellationToken cancellationToken = default) =>
         GetAsync<MobileHomeResponse>("/api/mobile/home", cancellationToken);
@@ -757,12 +783,20 @@ public sealed class MobileApiClient
     {
         var payload = new { email = email.Trim(), password };
         var result = await PostAsync<AuthResponse>("/api/auth/login", payload, cancellationToken);
-        await GetSessionAsync(cancellationToken, requiresAvatarSelection: MobileAvatarOnboarding.IsAvatarRedirect(result?.RedirectPath));
-        _analytics.TrackEvent("mobile_auth_signed_in", new Dictionary<string, object>
+        return await CompleteAuthenticationAsync("email", email, MobileAvatarOnboarding.IsAvatarRedirect(result?.RedirectPath),
+            result?.Message, cancellationToken);
+    }
+
+    private async Task<(bool IsSuccess, string Message)> CompleteAuthenticationAsync(string method, string? expectedEmail,
+        bool requiresAvatarSelection, string? message, CancellationToken cancellationToken, bool isSignup = false)
+    {
+        // Verify the cookie on a separate request, even if the provider POST returned a signed-in profile.
+        await RefreshSessionAsync(requiresAvatarSelection, confirmSignIn: true, expectedEmail, cancellationToken);
+        _analytics.TrackEvent(isSignup ? "mobile_auth_signed_up" : "mobile_auth_signed_in", new Dictionary<string, object>
         {
-            ["auth_method"] = "email"
+            ["auth_method"] = method
         });
-        return (true, result?.Message ?? "Welkom terug!");
+        return (true, message ?? (isSignup ? "Jou rekening is geskep." : "Welkom terug!"));
     }
 
     public async Task<string> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
@@ -785,20 +819,8 @@ public sealed class MobileApiClient
             new { token, marketingConsent },
             cancellationToken);
 
-        if (result?.Session.IsSignedIn == true)
-        {
-            _sessionState.Update(result.Session with { RequiresAvatarSelection = result.RequiresAvatarSelection });
-        }
-        else
-        {
-            await GetSessionAsync(cancellationToken, requiresAvatarSelection: result?.RequiresAvatarSelection == true);
-        }
-
-        _analytics.TrackEvent("mobile_auth_signed_in", new Dictionary<string, object>
-        {
-            ["auth_method"] = "google"
-        });
-        return (true, result?.Message ?? "Welkom terug!");
+        return await CompleteAuthenticationAsync("google", result?.Session?.Email, result?.RequiresAvatarSelection == true,
+            result?.Message, cancellationToken);
     }
 
     public async Task<(bool IsSuccess, string Message)> CompleteAppleSignInAsync(
@@ -823,20 +845,8 @@ public sealed class MobileApiClient
             },
             cancellationToken);
 
-        if (result?.Session.IsSignedIn == true)
-        {
-            _sessionState.Update(result.Session with { RequiresAvatarSelection = result.RequiresAvatarSelection });
-        }
-        else
-        {
-            await GetSessionAsync(cancellationToken, requiresAvatarSelection: result?.RequiresAvatarSelection == true);
-        }
-
-        _analytics.TrackEvent("mobile_auth_signed_in", new Dictionary<string, object>
-        {
-            ["auth_method"] = "apple"
-        });
-        return (true, result?.Message ?? "Welkom terug!");
+        return await CompleteAuthenticationAsync("apple", result?.Session?.Email, result?.RequiresAvatarSelection == true,
+            result?.Message, cancellationToken);
     }
 
     public async Task<(bool IsSuccess, string Message)> SignUpAsync(
@@ -861,12 +871,8 @@ public sealed class MobileApiClient
         };
 
         var result = await PostAsync<AuthResponse>("/api/auth/signup", payload, cancellationToken);
-        await GetSessionAsync(cancellationToken, requiresAvatarSelection: true);
-        _analytics.TrackEvent("mobile_auth_signed_up", new Dictionary<string, object>
-        {
-            ["auth_method"] = "email"
-        });
-        return (true, result?.Message ?? "Jou rekening is geskep.");
+        return await CompleteAuthenticationAsync("email", email, requiresAvatarSelection: true, result?.Message,
+            cancellationToken, isSignup: true);
     }
 
     public async Task UpdateAvatarAsync(string? avatarId, bool useRandomIfUnselected, CancellationToken cancellationToken = default)
@@ -1122,6 +1128,8 @@ public sealed class MobileApiClient
             using var response = await SendGetWithTransientRetryAsync(path, cancellationToken);
             statusCode = response.StatusCode;
             await SaveAuthCookiesAsync(cancellationToken);
+            if (path == "/api/mobile/session" && response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout)
+                throw new TimeoutException(MobileAuthFailure.TimeoutMessage);
             await EnsureSuccessAsync(response, cancellationToken);
             var result = await ReadJsonResponseAsync<T>(response, path, cancellationToken);
             TrackMobileApiRequest("GET", path, response.StatusCode, startedAt, true);
@@ -1144,6 +1152,8 @@ public sealed class MobileApiClient
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, BuildUri(path));
+                if (path == "/api/mobile/session")
+                    request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
                 AddMobileAppHeaderIfNeeded(request, path);
                 var response = await _httpClient.SendAsync(
                     request,
@@ -1424,6 +1434,11 @@ public sealed class MobileApiClient
             }
 
             return result;
+        }
+        catch (OperationCanceledException ex) when (authRequestId is not null && !cancellationToken.IsCancellationRequested)
+        {
+            TrackMobileApiRequest("POST", path, statusCode, startedAt, false, ex, authRequestId);
+            throw new TimeoutException(MobileAuthFailure.TimeoutMessage, ex);
         }
         catch (Exception ex)
         {

@@ -11,6 +11,37 @@ namespace Shink.Tests;
 public class SupabaseAuthServiceTests
 {
     [TestMethod]
+    [DataRow(504, "auth_unavailable")]
+    [DataRow(429, "rate_limited")]
+    [DataRow(400, "invalid_credentials")]
+    public async Task SignIn_OnlyCredentialRejectionChecksLegacyPasswords(int status, string reason)
+    {
+        var legacy = new EmptyWordPressMigrationService();
+        using var client = new HttpClient(new RecordingHandler(_ => new HttpResponseMessage((HttpStatusCode)status)
+        {
+            Content = new StringContent("""{"error_code":"invalid_credentials"}""")
+        }));
+
+        var result = await CreateService(client, wordPressMigrationService: legacy)
+            .SignInWithPasswordAsync("listener@example.com", "test-password");
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(reason, result.DiagnosticReason);
+        Assert.AreEqual(status == 400 ? 1 : 0, legacy.LookupCount);
+    }
+
+    [TestMethod]
+    public async Task SignIn_ProviderTimeoutReturnsRetryableFailure()
+    {
+        var legacy = new EmptyWordPressMigrationService();
+        using var client = new HttpClient(new RecordingHandler(_ => throw new TaskCanceledException()));
+        var result = await CreateService(client, wordPressMigrationService: legacy)
+            .SignInWithPasswordAsync("listener@example.com", "test-password");
+        Assert.AreEqual("auth_unavailable", result.DiagnosticReason);
+        Assert.AreEqual(0, legacy.LookupCount);
+    }
+
+    [TestMethod]
     [DataRow(400, """{"error_code":"invalid_credentials","msg":"Invalid login credentials"}""", "invalid_credentials")]
     [DataRow(400, """{"error_code":"email_not_confirmed","msg":"Email not confirmed"}""", "email_not_confirmed")]
     [DataRow(400, """{"error_code":"private-token","msg":"Request rejected"}""", "auth_rejected")]
@@ -624,8 +655,13 @@ public class SupabaseAuthServiceTests
         public Task<bool> SyncImportedUserProfileAndAccessAsync(string? email, CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
 
-        public Task<WordPressImportedUser?> GetImportedUserByEmailAsync(string? email, CancellationToken cancellationToken = default) =>
-            Task.FromResult<WordPressImportedUser?>(null);
+        public int LookupCount { get; private set; }
+
+        public Task<WordPressImportedUser?> GetImportedUserByEmailAsync(string? email, CancellationToken cancellationToken = default)
+        {
+            LookupCount++;
+            return Task.FromResult<WordPressImportedUser?>(null);
+        }
 
         public Task MarkPasswordMigratedAsync(long wordpressUserId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;

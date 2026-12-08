@@ -24,6 +24,15 @@ namespace Shink.Tests;
 public sealed class ProfileAvatarTests
 {
     [TestMethod]
+    public void FirstSignIn_RequiresConfirmedMissingSubscriberProfile()
+    {
+        var existing = new SubscriberProfile("listener@example.com", null, null, null, null, null, null, null);
+        Assert.IsTrue(SubscriberProfile.IsFirstSignIn(existing with { IsPersisted = false }));
+        Assert.IsFalse(SubscriberProfile.IsFirstSignIn(existing));
+        Assert.IsFalse(SubscriberProfile.IsFirstSignIn(null));
+    }
+
+    [TestMethod]
     [DataRow("//elsewhere.example/path")]
     [DataRow("https://elsewhere.example/path")]
     [DataRow("/\\elsewhere.example/path")]

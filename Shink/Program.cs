@@ -411,11 +411,7 @@ app.Use(async (httpContext, next) =>
         (httpContext.User.Identity?.IsAuthenticated ?? false) &&
         !HasHomeOverrideQuery(httpContext.Request.Query))
     {
-        var email = httpContext.User.FindFirst(ClaimTypes.Email)?.Value
-                    ?? httpContext.User.Identity?.Name;
-        var subscriptionLedgerService = httpContext.RequestServices.GetRequiredService<ISubscriptionLedgerService>();
-        var redirectPath = await ResolvePostAuthRedirectPathAsync(subscriptionLedgerService, email, httpContext.RequestAborted);
-        httpContext.Response.Redirect(redirectPath);
+        httpContext.Response.Redirect("/luister");
         return;
     }
 
@@ -2526,7 +2522,7 @@ app.MapGet("/auth/callback", async (
     var signedInEmail = exchangeResult.UserEmail;
     var profileBeforeSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
         signedInEmail, httpContext.RequestAborted);
-    var isNewSubscriber = profileBeforeSignIn is { IsPersisted: false };
+    var isNewSubscriber = SubscriberProfile.IsFirstSignIn(profileBeforeSignIn);
     var profileStored = await subscriptionLedgerService.UpsertSubscriberProfileAsync(
         signedInEmail,
         exchangeResult.FirstName,
@@ -2554,9 +2550,7 @@ app.MapGet("/auth/callback", async (
         return Results.Redirect(BuildGoogleAuthErrorRedirectPath(signInCookieResult.ErrorMessage));
     }
 
-    var redirectPath =
-        GetSafeAuthReturnUrl(requestedReturnUrl) ??
-        await ResolvePostAuthRedirectPathAsync(subscriptionLedgerService, signedInEmail, httpContext.RequestAborted);
+    var redirectPath = GetSafeAuthReturnUrl(requestedReturnUrl) ?? "/luister";
 
     if (isNewSubscriber && !redirectPath.StartsWith("/betaal/", StringComparison.OrdinalIgnoreCase))
     {
@@ -2564,7 +2558,7 @@ app.MapGet("/auth/callback", async (
             exchangeResult.FirstName, exchangeResult.LastName, httpContext.RequestAborted);
     }
 
-    return Results.Redirect(profileBeforeSignIn is null
+    return Results.Redirect(isNewSubscriber
         ? ProfileAvatarCatalog.AfterFirstSignIn(redirectPath)
         : redirectPath);
 });
@@ -2695,7 +2689,7 @@ app.MapGet("/auth/mobile/google/callback", async (
     var signedInEmail = exchangeResult.UserEmail;
     var profileBeforeSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
         signedInEmail, httpContext.RequestAborted);
-    var isNewGratisAccount = profileBeforeSignIn is { IsPersisted: false };
+    var isNewGratisAccount = SubscriberProfile.IsFirstSignIn(profileBeforeSignIn);
 
     var profileStored = await subscriptionLedgerService.UpsertSubscriberProfileAsync(
         signedInEmail,
@@ -2727,7 +2721,7 @@ app.MapGet("/auth/mobile/google/callback", async (
         IsNewGratisAccount: isNewGratisAccount,
         FirstName: exchangeResult.FirstName,
         LastName: exchangeResult.LastName,
-        RequiresAvatarSelection: profileBeforeSignIn is null)));
+        RequiresAvatarSelection: isNewGratisAccount)));
 
     return Results.Redirect(BuildMobileGoogleAuthCallbackUrl(mobileToken, errorMessage: null, useCustomSchemeCallback));
 });
@@ -2798,15 +2792,19 @@ app.MapPost("/api/auth/login", async (
     if (!signInResult.IsSuccess)
     {
         AuthRequestDiagnosticsMiddleware.SetFailureReason(httpContext, signInResult.DiagnosticReason);
-        return Results.BadRequest(new
+        return signInResult.DiagnosticReason switch
         {
-            message = signInResult.ErrorMessage ?? "Kon nie teken in nie. Probeer asseblief weer."
-        });
+            "auth_unavailable" => Results.Json(new { message = "Die aanmelddiens is tydelik onbeskikbaar. Probeer asseblief weer." },
+                statusCode: StatusCodes.Status503ServiceUnavailable),
+            "rate_limited" => Results.Json(new { message = "Te veel aanmeldpogings. Wag asseblief 'n paar minute en probeer weer." },
+                statusCode: StatusCodes.Status429TooManyRequests),
+            _ => Results.BadRequest(new { message = signInResult.ErrorMessage ?? "Kon nie teken in nie. Probeer asseblief weer." })
+        };
     }
 
     var signedInEmail = signInResult.UserEmail ?? request.Email!;
-    var isFirstSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
-        signedInEmail, httpContext.RequestAborted) is null;
+    var profileBeforeSignIn = await subscriptionLedgerService.GetSubscriberProfileAsync(
+        signedInEmail, httpContext.RequestAborted);
     var signInCookieResult = await SignInUserAsync(httpContext, signedInEmail, authSessionService, adminManagementService, subscriptionLedgerService, httpContext.RequestServices.GetRequiredService<IWordPressMigrationService>());
     if (!signInCookieResult.IsSuccess)
     {
@@ -2815,11 +2813,10 @@ app.MapPost("/api/auth/login", async (
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
-    var redirectPath = await ResolvePostAuthRedirectPathAsync(subscriptionLedgerService, signedInEmail, httpContext.RequestAborted);
     return Results.Ok(new
     {
         message = "Welkom terug! Jy is nou ingeteken.",
-        redirectPath = isFirstSignIn ? ProfileAvatarCatalog.SelectionPath(redirectPath) : redirectPath
+        redirectPath = SubscriberProfile.IsFirstSignIn(profileBeforeSignIn) ? ProfileAvatarCatalog.SelectionPath("/luister") : "/luister"
     });
 }).RequireRateLimiting("auth-submit").DisableAntiforgery();
 
@@ -3783,6 +3780,7 @@ app.MapGet("/api/mobile/session", async (
     ISubscriptionLedgerService subscriptionLedgerService,
     IStoryFavoriteService storyFavoriteService) =>
 {
+    httpContext.Response.Headers.CacheControl = "private, no-store";
     var session = await BuildMobileSessionResponseAsync(
         httpContext,
         subscriptionLedgerService,
@@ -3940,7 +3938,7 @@ app.MapPost("/api/mobile/auth/apple/complete", async (
     var existingProfile = await subscriptionLedgerService.GetSubscriberProfileAsync(
         signedInEmail,
         httpContext.RequestAborted);
-    var isNewGratisAccount = existingProfile is { IsPersisted: false };
+    var isNewGratisAccount = SubscriberProfile.IsFirstSignIn(existingProfile);
     var firstName = TrimOrNull(request.FirstName) ?? existingProfile?.FirstName;
     var lastName = TrimOrNull(request.LastName) ?? existingProfile?.LastName;
     var displayName = TrimOrNull(request.DisplayName) ?? existingProfile?.DisplayName;
@@ -3990,7 +3988,7 @@ app.MapPost("/api/mobile/auth/apple/complete", async (
         subscriptionLedgerService,
         storyFavoriteService);
 
-    return Results.Ok(new MobileAppleAuthCompleteResponse("Welkom terug! Jy is nou ingeteken.", session, existingProfile is null));
+    return Results.Ok(new MobileAppleAuthCompleteResponse("Welkom terug! Jy is nou ingeteken.", session, isNewGratisAccount));
 }).RequireRateLimiting("auth-submit").DisableAntiforgery();
 
 app.MapPost("/api/mobile/profile", async (
@@ -7191,15 +7189,6 @@ static async Task RevokeCurrentUserSessionAsync(HttpContext httpContext, IAuthSe
 static int NormalizeSessionLifetimeDays(int sessionLifetimeDays)
 {
     return Math.Clamp(sessionLifetimeDays, 1, 90);
-}
-
-static async Task<string> ResolvePostAuthRedirectPathAsync(
-    ISubscriptionLedgerService subscriptionLedgerService,
-    string? email,
-    CancellationToken cancellationToken)
-{
-    var hasPaidSubscription = await subscriptionLedgerService.HasActivePaidSubscriptionAsync(email, cancellationToken);
-    return "/luister";
 }
 
 static async Task<bool> HasAccessToResourceDocumentAsync(
