@@ -1,6 +1,6 @@
 # Mobile onboarding
 
-The five phone JPEGs are the original, unmodified onboarding designs from
+The five phone JPEGs are optimised, full-resolution copies of the onboarding designs from
 [the supplied Drive folder](https://drive.google.com/drive/folders/1LK1EFcr9J6KchoXx1tC1uCtIeDJxJ2EX).
 They include the Afrikaans copy, illustrations, and logo. The table lists them
 in screen order. “Egte stories. Geen AI.” introduces Martin immediately after the welcome screen.
