@@ -31,7 +31,7 @@
         <link rel="stylesheet" href="@Assets["css/winkel-store.css"]" />
     }
     <ImportMap AdditionalAttributes="ImportMapAttributes" />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="@(new PathString(GetCurrentRoutePath()).StartsWithSegments("/my-stories") ? InteractiveServer : null)" />
 </head>
 
 <body data-posthog-api-key="@PostHogProjectApiKey" data-posthog-host-url="@PostHogHostUrl" data-posthog-user-email="@PostHogUserEmail"

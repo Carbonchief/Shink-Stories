@@ -6,6 +6,7 @@ using AngleSharp.Html.Parser;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -35,6 +36,7 @@ public sealed class LuisterPlaylistRouteTests
         Assert.AreEqual(0, fixture.Catalog.PublicPlaylistReads);
         using var document = new HtmlParser().ParseDocument(result.Html);
         Assert.AreEqual("My slaaptyd", document.QuerySelector("h1")?.TextContent);
+        Assert.AreEqual("My slaaptyd | Schink Stories", document.Title);
         CollectionAssert.AreEqual(new[] { "beta", "alpha" }, fixture.Audio.SignedSlugs.ToArray());
         Assert.AreEqual("/media/audio/beta?token=test-signed", document.QuerySelector("audio")?.GetAttribute("src"));
         Assert.AreEqual($"/my-stories/speellys/{PlaylistId}?storie=alpha",
@@ -67,6 +69,17 @@ public sealed class LuisterPlaylistRouteTests
     }
 
     [TestMethod]
+    public async Task PersonalRoute_PrerenderShowsNeutralTabTitleBeforePrivateLookup()
+    {
+        var fixture = new Fixture();
+        var result = await RenderAsync(fixture, personal: true, prerender: true);
+
+        using var document = new HtmlParser().ParseDocument(result.Html);
+        Assert.AreEqual("My speellys | Schink Stories", document.Title);
+        Assert.IsEmpty(fixture.PlaylistService.RequestedIds);
+    }
+
+    [TestMethod]
     public async Task AnonymousPersonalRoute_DoesNotReadOrExposePrivatePlaylist()
     {
         var fixture = new Fixture { SignedIn = false };
@@ -78,6 +91,8 @@ public sealed class LuisterPlaylistRouteTests
         Assert.AreEqual(0, fixture.Catalog.PublicPlaylistReads);
         Assert.IsEmpty(fixture.Audio.SignedSlugs);
         Assert.DoesNotContain("My slaaptyd", result.Html);
+        using var document = new HtmlParser().ParseDocument(result.Html);
+        Assert.AreEqual("My speellys | Schink Stories", document.Title);
         Assert.Contains("Hierdie speellys is nog gesluit.", result.Html);
         Assert.AreEqual($"https://schink.example/my-stories/speellys/{PlaylistId}", result.CanonicalUrl);
     }
@@ -106,6 +121,8 @@ public sealed class LuisterPlaylistRouteTests
         CollectionAssert.AreEqual(new Guid?[] { PlaylistId }, fixture.PlaylistService.RequestedIds);
         Assert.IsEmpty(fixture.Audio.SignedSlugs);
         Assert.Contains("Ons kon nie daardie speellys kry nie.", result.Html);
+        using var document = new HtmlParser().ParseDocument(result.Html);
+        Assert.AreEqual("Speellys nie gevind nie", document.Title);
         Assert.DoesNotContain("<audio", result.Html);
         Assert.AreEqual($"https://schink.example/my-stories/speellys/{PlaylistId}", result.CanonicalUrl);
     }
@@ -144,7 +161,7 @@ public sealed class LuisterPlaylistRouteTests
         return ParameterView.FromDictionary(values);
     }
 
-    private static async Task<(string Html, string CanonicalUrl)> RenderAsync(Fixture fixture, bool personal, string slug = "slaaptyd")
+    private static async Task<(string Html, string CanonicalUrl)> RenderAsync(Fixture fixture, bool personal, string slug = "slaaptyd", bool prerender = false)
     {
         var path = personal ? $"/my-stories/speellys/{PlaylistId}" : $"/luister/speellys/{slug}";
         var page = new LuisterPlaylist();
@@ -166,7 +183,23 @@ public sealed class LuisterPlaylistRouteTests
         await using var renderer = new TestRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var rendered = renderer.BeginRenderingComponent(typeof(LuisterPlaylist), RouteParameters(personal, slug));
+            RenderFragment content = builder =>
+            {
+                builder.OpenComponent<HeadOutlet>(0);
+                builder.CloseComponent();
+                builder.OpenComponent<LuisterPlaylist>(1);
+                foreach (var parameter in RouteParameters(personal, slug))
+                {
+                    builder.AddAttribute(2, parameter.Name, parameter.Value);
+                }
+                builder.CloseComponent();
+            };
+            var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CascadingValue<HttpContext>.Value)] = prerender ? new DefaultHttpContext() : null,
+                [nameof(CascadingValue<HttpContext>.ChildContent)] = content
+            });
+            var rendered = renderer.BeginRenderingComponent(typeof(CascadingValue<HttpContext>), parameters);
             await rendered.QuiescenceTask;
             return (rendered.ToHtmlString(), (string)typeof(LuisterPlaylist).GetProperty("PlaylistCanonicalUrl", PrivateInstance)!.GetValue(page)!);
         });
