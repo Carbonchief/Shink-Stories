@@ -26,14 +26,19 @@ public class AdminStoryPlaylistAssignmentSourceTests
     }
 
     [TestMethod]
-    public void PlaylistStorySaveUsesAtomicReplacementForEmptyAndPopulatedLists()
+    public void PlaylistStorySaveDeletesExistingRowsBeforeEmptySuccess()
     {
         var service = File.ReadAllText(GetRepoPath("Shink", "Services", "SupabaseAdminManagementService.cs"));
-        var method = service.Split("public async Task<AdminOperationResult> SavePlaylistStoriesAsync")[1]
-            .Split("public async Task")[0];
-        StringAssert.Contains(method, "rest/v1/rpc/save_story_playlist_items");
-        StringAssert.Contains(method, "p_story_ids = normalizedStories.Select");
-        Assert.IsFalse(method.Contains("if (normalizedStories.Length == 0)"));
+
+        var methodIndex = service.IndexOf("public async Task<AdminOperationResult> SavePlaylistStoriesAsync", StringComparison.Ordinal);
+        var deleteIndex = service.IndexOf("var deleteUri = new Uri(baseUri, $\"rest/v1/story_playlist_items?playlist_id=eq.{escapedPlaylistId}\");", methodIndex, StringComparison.Ordinal);
+        var emptySuccessIndex = service.IndexOf("if (normalizedStories.Length == 0)", methodIndex, StringComparison.Ordinal);
+
+        Assert.AreNotEqual(-1, methodIndex);
+        Assert.AreNotEqual(-1, deleteIndex);
+        Assert.AreNotEqual(-1, emptySuccessIndex);
+        Assert.IsTrue(deleteIndex < emptySuccessIndex);
+        StringAssert.Contains(service, "return new AdminOperationResult(true);");
     }
 
     private static string GetRepoPath(params string[] segments)
