@@ -1,5 +1,6 @@
 @page "/luister/speellys/{PlaylistSlug}"
 @page "/my-stories/speellys/{PersonalPlaylistId:guid}"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
 @using System.Security.Claims
@@ -25,6 +26,7 @@
         <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
     }
     <link rel="canonical" href="@PlaylistCanonicalUrl" />
+    <meta name="description" content="@ShareDescription" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="@ShareTitle" />
     <meta property="og:description" content="@ShareDescription" />
@@ -444,7 +446,9 @@ else
             : GetPlaylistTrackNumber(CurrentStory.Slug);
 
     private string PlaylistCanonicalUrl =>
-        NavigationManager.ToAbsoluteUri(GetPlaylistPath(CurrentPlaylist?.Slug ?? RoutePlaylistSlug)).ToString();
+        IsPersonalPlaylist
+            ? NavigationManager.ToAbsoluteUri(GetPlaylistPath(CurrentPlaylist?.Slug ?? RoutePlaylistSlug)).ToString()
+            : PublicSite.Value.PublicUrl(GetPlaylistPath(CurrentPlaylist?.Slug ?? RoutePlaylistSlug));
 
     private string CurrentShareUrl =>
         NavigationManager.ToAbsoluteUri(BuildPlaylistHref(CurrentPlaylist?.Slug ?? RoutePlaylistSlug, CurrentStory?.Slug)).ToString();

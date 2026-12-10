@@ -1242,6 +1242,10 @@
     font-weight: 700;
 }
 
+.story-player-empty a + a {
+    margin-inline-start: 1rem;
+}
+
 .story-player-pending {
     min-height: calc(100dvh - 12rem);
 }

@@ -1,4 +1,5 @@
 @page "/luister/speellys/{PlaylistSlug}/stories"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
 @using System.Security.Claims
@@ -19,15 +20,16 @@
 <PageTitle>@PageTitleText</PageTitle>
 <HeadContent>
     <link rel="canonical" href="@ShowcaseCanonicalUrl" />
+    <meta name="description" content="@ShareDescription" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="@ShareTitle" />
+    <meta property="og:title" content="@PageTitleText" />
     <meta property="og:description" content="@ShareDescription" />
     <meta property="og:url" content="@ShowcaseCanonicalUrl" />
     <meta property="og:image" content="@ShareImageUrl" />
     <meta property="og:image:type" content="@ShareImageMimeType" />
     <meta property="og:image:alt" content="@ShareImageAlt" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="@ShareTitle" />
+    <meta name="twitter:title" content="@PageTitleText" />
     <meta name="twitter:description" content="@ShareDescription" />
     <meta name="twitter:image" content="@ShareImageUrl" />
     <meta name="twitter:image:alt" content="@ShareImageAlt" />
@@ -104,7 +106,11 @@ else
 
         <div class="playlist-showcase-body">
             <section class="playlist-showcase-intro" aria-label="Speellys oorsig">
-                @if (!string.IsNullOrWhiteSpace(CurrentPlaylist.Description))
+                @if (IsFiveMinutePlaylist)
+                {
+                    <p class="playlist-showcase-intro-description">Net vyf minute vir storietyd? Kies ’n kort Afrikaanse luisterstorie om saam met jou kind te geniet.</p>
+                }
+                else if (!string.IsNullOrWhiteSpace(CurrentPlaylist.Description))
                 {
                     <p class="playlist-showcase-intro-description">@CurrentPlaylist.Description</p>
                 }
@@ -242,9 +248,7 @@ else
     private CancellationTokenSource? _emptyStateDelayCts;
 
     private string PageTitleText =>
-        CurrentPlaylist is null
-            ? "Speellys nie gevind nie"
-            : $"{CurrentPlaylist.Title} stories | Schink Stories";
+        IsFiveMinutePlaylist ? "Kort Afrikaanse luisterstories vir kinders | Schink Stories" : ShareTitle;
     private string StoryCountLabel =>
         CurrentPlaylistStories.Count == 1
             ? "1 Storie om te Luister"
@@ -280,7 +284,7 @@ else
         string.Equals(story?.StoryType, "music", StringComparison.OrdinalIgnoreCase);
 
     private string ShowcaseCanonicalUrl =>
-        NavigationManager.ToAbsoluteUri(GetShowcasePath(CurrentPlaylist?.Slug ?? PlaylistSlug)).ToString();
+        PublicSite.Value.PublicUrl(GetShowcasePath(CurrentPlaylist?.Slug ?? PlaylistSlug));
     private string StoriesAnchorHref =>
         $"{NavigationManager.ToAbsoluteUri(GetShowcasePath(CurrentPlaylist?.Slug ?? PlaylistSlug)).ToString()}#playlist-showcase-grid";
     private string? EffectiveHighlightStorySlug =>
@@ -292,10 +296,10 @@ else
     private string StoryAccessPopupPrimaryHref => BuildOpsiesHref(PendingLockedStoryPath);
     private string StoryAccessPopupSignInHref => StoryAccessCheckoutLinks.BuildSignInHref(PendingLockedStoryPath);
 
-    private string ShareTitle =>
-        CurrentPlaylist is null
-            ? "Schink Stories | Speellys"
-            : $"{CurrentPlaylist.Title} stories | Schink Stories";
+    private bool IsFiveMinutePlaylist => string.Equals(CurrentPlaylist?.Slug, "5-minuut-stories", StringComparison.OrdinalIgnoreCase);
+    private string ShareTitle => CurrentPlaylist is null
+        ? "Speellys nie gevind nie"
+        : $"{CurrentPlaylist.Title} | Schink Stories";
 
     private string ShareDescription =>
         !string.IsNullOrWhiteSpace(CurrentPlaylist?.Description)
@@ -368,7 +372,7 @@ else
     {
         ["@context"] = "https://schema.org",
         ["@type"] = "CollectionPage",
-        ["headline"] = ShareTitle,
+        ["headline"] = PageTitleText,
         ["description"] = ShareDescription,
         ["url"] = ShowcaseCanonicalUrl,
         ["inLanguage"] = "af-ZA",

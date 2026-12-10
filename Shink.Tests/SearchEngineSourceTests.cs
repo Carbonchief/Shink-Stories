@@ -76,7 +76,7 @@ public class SearchEngineSourceTests
         var blog = File.ReadAllText(GetRepoPath("Shink", "Components", "Pages", "Blog.razor"));
 
         StringAssert.Contains(blog, "<meta name=\"robots\" content=\"noindex, follow, noarchive, nosnippet\" />");
-        StringAssert.Contains(blog, "private string CanonicalUrl => NavigationManager.ToAbsoluteUri(\"/blog\").ToString();");
+        StringAssert.Contains(blog, "private string CanonicalUrl => PublicSite.Value.PublicUrl(\"/blog\");");
     }
 
     private static string GetRepoPath(params string[] segments)

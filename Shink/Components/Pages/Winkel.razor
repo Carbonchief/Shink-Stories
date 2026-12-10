@@ -2,6 +2,7 @@
 @page "/winkel/mandjie"
 @page "/winkel/afreken"
 @page "/winkel/produk/{ProductSlug}"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @using Shink.Components.Store
 
 <PageTitle>@PageHeading | Schink Stories</PageTitle>

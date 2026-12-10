@@ -1,4 +1,5 @@
 @page "/gratis/{Slug}"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components
@@ -318,8 +319,8 @@ else
 
     private string ShareUrl =>
         CurrentStory is null
-            ? NavigationManager.ToAbsoluteUri("/gratis").ToString()
-            : NavigationManager.ToAbsoluteUri($"/gratis/{Uri.EscapeDataString(CurrentStory.Slug)}").ToString();
+            ? PublicSite.Value.PublicUrl("/gratis")
+            : PublicSite.Value.PublicUrl($"/gratis/{Uri.EscapeDataString(CurrentStory.Slug)}");
 
     private string ShareCanonicalUrl => ShareUrl;
 

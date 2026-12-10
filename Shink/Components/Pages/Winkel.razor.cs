@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Shink.Components.Content;
 using Shink.Services;
+using Shink.Utilities;
 
 namespace Shink.Components.Pages;
 
@@ -36,13 +37,13 @@ public partial class Winkel
         "cart" => "Jou mandjie", "checkout" => "Betaalpunt",
         "product" => Product?.Name ?? "Produk nie beskikbaar nie", _ => "Winkel"
     };
-    private string CanonicalUrl => NavigationManager.ToAbsoluteUri(Product is not null && View == "product"
+    private string CanonicalUrl => PublicSite.Value.PublicUrl(Product is not null && View == "product"
         ? $"/winkel/produk/{Uri.EscapeDataString(Product.Slug)}" : View switch
         {
             "cart" => "/winkel/mandjie", "checkout" => "/winkel/afreken", _ => "/winkel"
-        }).ToString();
+        });
     private string ImageUrl => NavigationManager.ToAbsoluteUri(Product?.ImagePath ?? "/branding/winkel/storie-tjommie-panda.png").ToString();
-    private string MetaDescription => Product?.Description ?? "Ontdek Schink se StorieTjommies. Kies jou maatjies, voeg hulle by jou mandjie en betaal veilig met Paystack.";
+    private string MetaDescription => SearchSnippet.FirstParagraph(Product?.Description) ?? "Ontdek Schink se StorieTjommies. Kies jou maatjies, voeg hulle by jou mandjie en betaal veilig met Paystack.";
     private string? PaymentMessage => PaymentStatus?.Trim().ToLowerInvariant() switch
     {
         // Only a protected receipt can confirm payment; a query parameter is not proof.
@@ -108,13 +109,13 @@ public partial class Winkel
     private Dictionary<string, object?> ProductSchema(StoreProduct product) => new()
     {
         ["@context"] = "https://schema.org", ["@type"] = "Product", ["name"] = product.Name,
-        ["description"] = product.Description, ["image"] = NavigationManager.ToAbsoluteUri(product.ImagePath).ToString(),
+        ["description"] = SearchSnippet.FirstParagraph(product.Description), ["image"] = NavigationManager.ToAbsoluteUri(product.ImagePath).ToString(),
         ["category"] = product.CollectionName,
-        ["url"] = NavigationManager.ToAbsoluteUri($"/winkel/produk/{Uri.EscapeDataString(product.Slug)}").ToString(),
+        ["url"] = PublicSite.Value.PublicUrl($"/winkel/produk/{Uri.EscapeDataString(product.Slug)}"),
         ["offers"] = new Dictionary<string, object?>
         {
             ["@type"] = "Offer", ["price"] = product.UnitPriceDisplay, ["priceCurrency"] = "ZAR",
-            ["url"] = NavigationManager.ToAbsoluteUri($"/winkel/produk/{Uri.EscapeDataString(product.Slug)}").ToString()
+            ["url"] = PublicSite.Value.PublicUrl($"/winkel/produk/{Uri.EscapeDataString(product.Slug)}")
         }
     };
 }

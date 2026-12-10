@@ -1,4 +1,5 @@
 @page "/"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
 @attribute [StreamRendering(true)]
@@ -709,7 +710,7 @@ else
                 IsFeatured: true)
         };
 
-    private string HomeCanonicalUrl => NavigationManager.ToAbsoluteUri("/").ToString();
+    private string HomeCanonicalUrl => PublicSite.Value.PublicUrl("/");
     private string StoryAccessPopupPrimaryHref =>
         !IsSignedIn && PendingLockedStoryPath.StartsWith("/gratis/", StringComparison.OrdinalIgnoreCase)
             ? $"/teken-in?returnUrl={Uri.EscapeDataString(PendingLockedStoryPath)}"

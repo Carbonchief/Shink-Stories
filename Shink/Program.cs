@@ -350,6 +350,26 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseMiddleware<AuthRequestDiagnosticsMiddleware>();
 app.UseStatusCodePagesWithReExecute("/error/{0}", createScopeForStatusCodePages: true);
+var publicSite = app.Services.GetRequiredService<IOptions<SiteOptions>>().Value;
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    var path = new PathString(request.Path.Value?.TrimEnd('/'));
+    if (string.Equals(request.Host.Host, "schink.prioritybit.co.za", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(request.Host.Host, new Uri(publicSite.PublicBaseUrl).Host, StringComparison.OrdinalIgnoreCase)
+        && (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+        && (!path.HasValue || path == "/robots.txt" || path == "/sitemap.xml" || path == "/winkel" && !request.QueryString.HasValue
+            || path.StartsWithSegments("/winkel/produk") || path.StartsWithSegments("/blog")
+            || path.StartsWithSegments("/luister") || path.StartsWithSegments("/gratis")
+            || path.StartsWithSegments("/veldtog") || path == "/meer-oor-ons" || path == "/resources"
+            || path == "/karakters" || path == "/opsies" || path == "/skoolopsies"))
+    {
+        context.Response.Redirect(publicSite.PublicUrl(request.Path.ToUriComponent()) + request.QueryString, permanent: true);
+        return;
+    }
+
+    await next();
+});
 app.UseHttpsRedirection();
 app.UseResponseCompression();
 app.Use((httpContext, next) =>
@@ -4715,9 +4735,9 @@ app.MapPost("/api/contact", async (ContactApiRequest request, IContactEmailServi
     return Results.Ok(new { message = "Dankie! Jou boodskap is gestuur." });
 }).RequireRateLimiting("contact-submit").DisableAntiforgery();
 
-app.MapGet("/robots.txt", (HttpContext httpContext) =>
+app.MapGet("/robots.txt", () =>
 {
-    var sitemapUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/sitemap.xml";
+    var sitemapUrl = publicSite.PublicUrl("/sitemap.xml");
     var robots = $$"""
                    User-agent: *
                    Allow: /
@@ -4728,10 +4748,9 @@ app.MapGet("/robots.txt", (HttpContext httpContext) =>
     return Results.Text(robots, "text/plain; charset=utf-8");
 });
 
-app.MapGet("/sitemap.xml", async (HttpContext httpContext, IStoryCatalogService storyCatalogService) =>
+app.MapGet("/sitemap.xml", async (HttpContext httpContext, IStoryCatalogService storyCatalogService,
+    IBlogCatalogService blogCatalog, IStoreProductCatalogService productCatalog) =>
 {
-    var baseUri = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
-
     var paths = new List<string>
     {
         "/",
@@ -4748,7 +4767,13 @@ app.MapGet("/sitemap.xml", async (HttpContext httpContext, IStoryCatalogService 
     var freeStoriesTask = storyCatalogService.GetFreeStoriesAsync(httpContext.RequestAborted);
     var luisterStoriesTask = storyCatalogService.GetLuisterStoriesAsync(httpContext.RequestAborted);
     var luisterPlaylistsTask = storyCatalogService.GetLuisterPlaylistsAsync(cancellationToken: httpContext.RequestAborted);
-    await Task.WhenAll(freeStoriesTask, luisterStoriesTask, luisterPlaylistsTask);
+    var postsTask = blogCatalog.GetPublishedPostsAsync(httpContext.RequestAborted);
+    var productsTask = productCatalog.GetEnabledProductsAsync(httpContext.RequestAborted);
+    await Task.WhenAll(freeStoriesTask, luisterStoriesTask, luisterPlaylistsTask, postsTask, productsTask);
+
+    paths.AddRange(postsTask.Result.Select(post => $"/blog/{Uri.EscapeDataString(post.Slug)}"));
+    paths.AddRange(productsTask.Result.Where(product => product.IsEnabled)
+        .Select(product => $"/winkel/produk/{Uri.EscapeDataString(product.Slug)}"));
 
     paths.AddRange(freeStoriesTask.Result.Select(story => $"/luister/{Uri.EscapeDataString(story.Slug)}"));
     paths.AddRange(luisterStoriesTask.Result.Select(story => $"/luister/{Uri.EscapeDataString(story.Slug)}"));
@@ -4760,7 +4785,7 @@ app.MapGet("/sitemap.xml", async (HttpContext httpContext, IStoryCatalogService 
     var document = new XDocument(
         new XElement(ns + "urlset",
             paths.Select(path => new XElement(ns + "url",
-                new XElement(ns + "loc", $"{baseUri}{path}")))));
+                new XElement(ns + "loc", publicSite.PublicUrl(path))))));
 
     return Results.Content(document.ToString(SaveOptions.DisableFormatting), "application/xml; charset=utf-8");
 });

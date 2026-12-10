@@ -1,4 +1,5 @@
 @page "/opsies"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @using System.Globalization
 @using System.Text.Json
@@ -684,7 +685,7 @@
     private string StoryCornerDisabledButtonText =>
         HasActiveStoryCornerPlan ? "Huidige plan" : "Nie beskikbaar vir hierdie storie nie";
 
-    private string OpsiesCanonicalUrl => NavigationManager.ToAbsoluteUri("/opsies").ToString();
+    private string OpsiesCanonicalUrl => PublicSite.Value.PublicUrl("/opsies");
     private bool IsPaymentSuccess => string.Equals(PaymentStatus, "sukses", StringComparison.OrdinalIgnoreCase);
     private string? SignupPickerDestination =>
         IsPaymentSuccess || string.Equals(PaymentStatus, "verwerk", StringComparison.OrdinalIgnoreCase)

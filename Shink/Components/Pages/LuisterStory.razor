@@ -1,4 +1,5 @@
 @page "/luister/{Slug}"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
 @using System.Globalization
@@ -19,13 +20,13 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ISubscriptionLedgerService SubscriptionLedgerService
 @inject IStoryFavoriteService StoryFavoriteService
-@inject IHttpContextAccessor HttpContextAccessor
 @inject PersistentComponentState PersistentComponentState
 @implements IAsyncDisposable
 
 <PageTitle>@(CurrentStory is null ? "Storie nie gevind nie" : $"{CurrentStory.Title} | Schink Stories")</PageTitle>
 <HeadContent>
     <link rel="canonical" href="@ShareCanonicalUrl" />
+    <meta name="description" content="@ShareDescription" />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="@ShareTitle" />
     <meta property="og:description" content="@ShareDescription" />
@@ -48,9 +49,24 @@
 else if (IsRedirectingToOpsies)
 {
     <section class="story-player-empty">
-        <h1>@LockedStoryHeading</h1>
+        @if (CurrentStory is not null)
+        {
+            <h1>@CurrentStory.Title</h1>
+            @if (!string.IsNullOrWhiteSpace(CurrentStory.Description))
+            {
+                <p>@CurrentStory.Description</p>
+            }
+        }
+        else
+        {
+            <h1>@LockedStoryHeading</h1>
+        }
         <p>@LockedStoryMessage</p>
         <a href="@StoryAccessPopupPrimaryHref">@LockedStoryPrimaryText</a>
+        @if (!IsSignedIn && !IsFreeStorySignInOnlyGate)
+        {
+            <a href="@StoryAccessPopupSignInHref">Reeds ’n lid? Teken in</a>
+        }
     </section>
 }
 else if (CurrentStory is null)
@@ -641,8 +657,8 @@ else
 
     private string ShareUrl =>
         CurrentStory is null
-            ? NavigationManager.ToAbsoluteUri("/luister").ToString()
-            : NavigationManager.ToAbsoluteUri($"/luister/{Uri.EscapeDataString(CurrentStory.Slug)}").ToString();
+            ? PublicSite.Value.PublicUrl("/luister")
+            : PublicSite.Value.PublicUrl($"/luister/{Uri.EscapeDataString(CurrentStory.Slug)}");
 
     private string ShareCanonicalUrl => ShareUrl;
     private bool IsSignedIn => !string.IsNullOrWhiteSpace(SignedInEmail);
@@ -742,7 +758,6 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        var isSocialPreviewRequest = SocialPreviewRequestDetector.IsSocialPreviewRequest(HttpContextAccessor.HttpContext);
         ShowStoryAccessPopup = false;
         ShowStoryTestModal = false;
         IsStoryTestSubmitted = false;
@@ -770,7 +785,7 @@ else
             unlockProgressTask.Result.ProfileListenLookup);
 
         var canAccessCurrentStory = CurrentStory is not null && await HasAccessToStoryAsync(authState.User, CurrentStory);
-        if (authState.User.Identity?.IsAuthenticated != true && !canAccessCurrentStory)
+        if (CurrentStory is not null && authState.User.Identity?.IsAuthenticated != true && !canAccessCurrentStory)
         {
             IsRedirectingToOpsies = true;
             AudioUrl = null;
@@ -781,7 +796,6 @@ else
             IsManualFullscreenFocus = false;
 
             PendingLockedStoryPath = GetCurrentPathAndQuery();
-            ShowStoryAccessPopup = !isSocialPreviewRequest;
             IsStoryLoading = false;
 
             return;

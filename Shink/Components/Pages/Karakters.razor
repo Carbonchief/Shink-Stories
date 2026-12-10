@@ -1,4 +1,5 @@
 @page "/karakters"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
 @using System.Security.Claims
@@ -349,7 +350,7 @@
     private Guid? ShakingLockedCharacterId { get; set; }
     private IJSObjectReference? _charactersModule;
     private int UnlockedCharacterCount => CharacterCards.Count(card => card.IsUnlocked);
-    private string KaraktersCanonicalUrl => NavigationManager.ToAbsoluteUri("/karakters").ToString();
+    private string KaraktersCanonicalUrl => PublicSite.Value.PublicUrl("/karakters");
     private string LoginForCharactersHref => $"/teken-in?returnUrl={Uri.EscapeDataString("/karakters")}";
 
     protected override async Task OnInitializedAsync()

@@ -61,7 +61,7 @@ public sealed class LuisterPlaylistRouteTests
 
         Assert.IsEmpty(fixture.PlaylistService.RequestedIds);
         Assert.AreEqual(1, fixture.Catalog.PublicPlaylistReads);
-        Assert.AreEqual($"https://schink.example/luister/speellys/{slug}", result.CanonicalUrl);
+        Assert.AreEqual($"https://public.example/luister/speellys/{slug}", result.CanonicalUrl);
         Assert.Contains("Openbare speellys", result.Html);
         CollectionAssert.AreEqual(new[] { "alpha" }, fixture.Audio.SignedSlugs.ToArray());
     }
@@ -149,6 +149,7 @@ public sealed class LuisterPlaylistRouteTests
         var path = personal ? $"/my-stories/speellys/{PlaylistId}" : $"/luister/speellys/{slug}";
         var page = new LuisterPlaylist();
         using var services = new ServiceCollection()
+            .Configure<SiteOptions>(options => options.PublicBaseUrl = "https://public.example/")
             .AddLogging()
             .AddMemoryCache()
             .AddSingleton<NavigationManager>(new TestNavigationManager(path))

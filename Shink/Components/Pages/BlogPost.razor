@@ -1,4 +1,5 @@
 @page "/blog/{Slug}"
+@inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @using System.Globalization
 @using System.Security.Claims
 @using System.Text.Json
@@ -93,6 +94,11 @@ else
             </div>
         </div>
 
+        @if (CurrentPost.Slug == "oefen-luister-oefen-konsentrasie")
+        {
+            <p><a href="/luister/speellys/5-minuut-stories/stories">Kies ’n kort Afrikaanse luisterstorie om saam te luister</a></p>
+        }
+
         @if (RelatedPosts.Count > 0)
         {
             <aside class="blog-post-related" aria-labelledby="related-posts-title">
@@ -139,8 +145,8 @@ else
     private int ReadingTimeMinutes { get; set; } = 1;
     private string CanonicalUrl =>
         CurrentPost is null
-            ? NavigationManager.ToAbsoluteUri("/blog").ToString()
-            : NavigationManager.ToAbsoluteUri($"/blog/{Uri.EscapeDataString(CurrentPost.Slug)}").ToString();
+            ? PublicSite.Value.PublicUrl("/blog")
+            : PublicSite.Value.PublicUrl($"/blog/{Uri.EscapeDataString(CurrentPost.Slug)}");
 
     private string PageTitleText =>
         CurrentPost is null
@@ -150,8 +156,8 @@ else
     private string MetaTitle => CurrentPost?.SeoTitle ?? PageTitleText;
 
     private string MetaDescription =>
-        CurrentPost?.SeoDescription
-        ?? CurrentPost?.Summary
+        SearchSnippet.FirstParagraph(CurrentPost?.SeoDescription)
+        ?? SearchSnippet.FirstParagraph(CurrentPost?.Summary)
         ?? "Lees die nuutste blog plasings van Schink Stories.";
 
     private string ShareImageUrl =>
