@@ -2205,54 +2205,24 @@ public sealed partial class SupabaseAdminManagementService(
             return new AdminOperationResult(false, "Playlists kan net een showcase storie he.");
         }
 
-        var escapedPlaylistId = Uri.EscapeDataString(playlistId.ToString("D"));
-        var deleteUri = new Uri(baseUri, $"rest/v1/story_playlist_items?playlist_id=eq.{escapedPlaylistId}");
-        using (var deleteRequest = CreateRequest(HttpMethod.Delete, deleteUri, apiKey))
+        var payload = new
         {
-            using var deleteResponse = await _httpClient.SendAsync(deleteRequest, cancellationToken);
-            if (!deleteResponse.IsSuccessStatusCode)
-            {
-                var responseBody = await deleteResponse.Content.ReadAsStringAsync(cancellationToken);
-                _logger.LogWarning(
-                    "Playlist item delete failed. playlist_id={PlaylistId} Status={StatusCode} Body={Body}",
-                    playlistId,
-                    (int)deleteResponse.StatusCode,
-                    responseBody);
-                return new AdminOperationResult(false, "Kon nie bestaande playlist stories verwyder nie.");
-            }
-        }
-
-        if (normalizedStories.Length == 0)
+            p_playlist_id = playlistId,
+            p_story_ids = normalizedStories.Select(story => story.StoryId).ToArray(),
+            p_showcase_id = normalizedStories.Where(story => story.IsShowcase)
+                .Select(story => (Guid?)story.StoryId).SingleOrDefault()
+        };
+        var uri = new Uri(baseUri, "rest/v1/rpc/save_story_playlist_items");
+        using var request = CreateJsonRequest(HttpMethod.Post, uri, apiKey, payload, "return=minimal");
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        if (response.IsSuccessStatusCode)
         {
             InvalidateStoryCatalogCache();
             return new AdminOperationResult(true);
         }
 
-        var payload = normalizedStories
-            .Select((story, index) => new Dictionary<string, object?>
-            {
-                ["playlist_id"] = playlistId,
-                ["story_id"] = story.StoryId,
-                ["sort_order"] = index + 1,
-                ["is_showcase"] = story.IsShowcase
-            })
-            .ToArray();
-
-        var insertUri = new Uri(baseUri, "rest/v1/story_playlist_items");
-        using var insertRequest = CreateJsonRequest(HttpMethod.Post, insertUri, apiKey, payload, "return=minimal");
-        using var insertResponse = await _httpClient.SendAsync(insertRequest, cancellationToken);
-        if (insertResponse.IsSuccessStatusCode)
-        {
-            InvalidateStoryCatalogCache();
-            return new AdminOperationResult(true);
-        }
-
-        var insertBody = await insertResponse.Content.ReadAsStringAsync(cancellationToken);
-        _logger.LogWarning(
-            "Playlist item insert failed. playlist_id={PlaylistId} Status={StatusCode} Body={Body}",
-            playlistId,
-            (int)insertResponse.StatusCode,
-            insertBody);
+        _logger.LogWarning("Playlist story save failed. playlist_id={PlaylistId} Status={StatusCode}",
+            playlistId, (int)response.StatusCode);
         return new AdminOperationResult(false, "Kon nie nuwe playlist stories stoor nie.");
     }
 
