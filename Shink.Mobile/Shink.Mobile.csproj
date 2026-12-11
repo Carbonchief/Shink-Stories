@@ -7,7 +7,7 @@
     <UseMaui>true</UseMaui>
     <!-- Servicing fixes include Android grid spacing (dotnet/maui#38925)
          and iOS scrolling/layout fixes. Keep the stable iOS collection handler. -->
-    <MauiVersion>10.0.120</MauiVersion>
+    <MauiVersion>10.0.130</MauiVersion>
     <SingleProject>true</SingleProject>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -205,8 +205,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="CommunityToolkit.Maui.MediaElement" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
-    <PackageReference Include="PostHog" Version="2.8.4" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+    <PackageReference Include="PostHog" Version="2.33.1" />
     <PackageReference Include="Plugin.InAppBilling" Version="10.0.0" />
   </ItemGroup>
 
