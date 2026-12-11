@@ -130,7 +130,8 @@ public sealed record MobilePlaylist(
     string? BackgroundStartColorHex = null,
     string? BackgroundEndColorHex = null,
     string? FontColorHex = null,
-    Guid? PersonalPlaylistId = null);
+    Guid? PersonalPlaylistId = null,
+    IReadOnlyList<string>? CoverUrls = null);
 
 public sealed record MobileLuisterResponse(
     bool HasPaidSubscription,
@@ -162,8 +163,11 @@ public sealed record MobileLuisterSection(
     public static bool SamePersonalCards(MobileLuisterSection? first, MobileLuisterSection? second) =>
         first is null || second is null ? first == second :
         first.Title == second.Title && first.SortOrder == second.SortOrder &&
-        first.Playlists.Select(p => (p.PersonalPlaylistId, p.Title, p.ArtworkUrl))
-            .SequenceEqual(second.Playlists.Select(p => (p.PersonalPlaylistId, p.Title, p.ArtworkUrl)));
+        first.Playlists.Count == second.Playlists.Count &&
+        first.Playlists.Zip(second.Playlists).All(pair =>
+            pair.First.PersonalPlaylistId == pair.Second.PersonalPlaylistId &&
+            pair.First.Title == pair.Second.Title && pair.First.ArtworkUrl == pair.Second.ArtworkUrl &&
+            (pair.First.CoverUrls ?? []).SequenceEqual(pair.Second.CoverUrls ?? []));
 
     public static IReadOnlyList<MobileLuisterSection> WithPersonalSection(IReadOnlyList<MobileLuisterSection> sections,
         MobileLuisterSection? personal, bool paid, bool firstVisit)

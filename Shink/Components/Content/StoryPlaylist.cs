@@ -25,6 +25,7 @@ public sealed record StoryPlaylist(
     public IReadOnlyList<LuisterFeaturedImage>? LuisterFeaturedImages { get; init; }
     public const string MyStoriesSystemKey = "my-stories";
     public IReadOnlyList<StoryPlaylist> PersonalPlaylists { get; init; } = [];
+    public IReadOnlyList<string> CoverPaths { get; init; } = [];
     public Guid PlaylistId { get; init; }
     public IReadOnlyList<Guid>? SpeellysteCarouselOrder { get; init; }
     public IReadOnlySet<Guid>? SpeellysteSquarePlaylistIds { get; init; }

@@ -2286,7 +2286,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         section.Children.Add(BuildHorizontalCarousel(
             playlists,
-            GetPlaylistCarouselHeight(),
+            centerHeading ? MobileResponsiveLayout.ResolvePlaylistCarouselCardWidth(Width, IsAndroid) + 70 : GetPlaylistCarouselHeight(),
             playlist => BuildPlaylistCard(playlist)));
 
         return section;
@@ -2295,7 +2295,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private View BuildPlaylistCard(MobilePlaylist playlist)
     {
         var cardWidth = MobileResponsiveLayout.ResolvePlaylistCarouselCardWidth(Width, IsAndroid);
-        var artworkHeight = cardWidth / PlaylistCarouselImageAspectRatio;
+        var isPersonal = playlist.PersonalPlaylistId.HasValue;
+        var artworkHeight = isPersonal ? cardWidth : cardWidth / PlaylistCarouselImageAspectRatio;
         var card = new Border
         {
             WidthRequest = cardWidth,
@@ -2309,22 +2310,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 {
                     new Border
                     {
-                        StrokeThickness = 0,
-                        StrokeShape = BuildArtworkShape(16),
+                        StrokeThickness = isPersonal ? 1 : 0,
+                        Stroke = isPersonal ? new SolidColorBrush(Color.FromRgba(40, 70, 78, 31)) : null,
+                        BackgroundColor = isPersonal ? Colors.White.WithAlpha(0.16f) : Colors.Transparent,
+                        Padding = isPersonal ? 8 : 0,
+                        StrokeShape = BuildArtworkShape(isPersonal ? 21 : 16),
                         HeightRequest = artworkHeight,
-                        Content = new ProgressiveCachedImage(
-                            _apiClient,
-                            new ProgressiveImageRequest(
-                                playlist.ArtworkUrl,
-                                FallbackFile: "schink_background.jpeg"))
-                        {
-                            PrepareForScrolling = true,
-                            WidthRequest = cardWidth,
-                            HeightRequest = artworkHeight,
-                            Aspect = Aspect.AspectFill,
-                            HorizontalOptions = LayoutOptions.Fill,
-                            VerticalOptions = LayoutOptions.Fill
-                        }
+                        Content = BuildPlaylistArtwork(playlist)
                     },
                     new Label
                     {
@@ -2345,6 +2337,52 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         tap.Tapped += async (_, _) => await OpenPlaylistAsync(playlist);
         card.GestureRecognizers.Add(tap);
         return card;
+    }
+
+    private View BuildPlaylistArtwork(MobilePlaylist playlist)
+    {
+        if (playlist.PersonalPlaylistId.HasValue && playlist.CoverUrls is { Count: > 1 } covers)
+        {
+            var grid = new Grid
+            {
+                ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+                RowDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+                ColumnSpacing = 6,
+                RowSpacing = 6
+            };
+            for (var i = 0; i < 4; i++)
+            {
+                var tile = new Border
+                {
+                    StrokeThickness = 0,
+                    StrokeShape = BuildArtworkShape(12),
+                    BackgroundColor = Color.FromArgb("#487674"),
+                    Padding = 0
+                };
+                if (i < covers.Count)
+                {
+                    tile.Content = new ProgressiveCachedImage(_apiClient, new ProgressiveImageRequest(covers[i]))
+                    {
+                        PrepareForScrolling = true,
+                        Aspect = Aspect.AspectFill
+                    };
+                }
+                grid.Add(tile, i % 2, i / 2);
+            }
+            return grid;
+        }
+
+        var image = new ProgressiveCachedImage(_apiClient,
+            new ProgressiveImageRequest(playlist.ArtworkUrl, FallbackFile: "schink_background.jpeg"))
+        {
+            PrepareForScrolling = true,
+            Aspect = Aspect.AspectFill,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill
+        };
+        return playlist.PersonalPlaylistId.HasValue
+            ? new Border { StrokeShape = BuildArtworkShape(12), StrokeThickness = 0, Padding = 0, Content = image }
+            : image;
     }
 
     private Label BuildPlaylistTitleLink(MobilePlaylist? playlist = null)

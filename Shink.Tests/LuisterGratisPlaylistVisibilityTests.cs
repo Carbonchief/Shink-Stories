@@ -197,6 +197,28 @@ public sealed class LuisterGratisPlaylistVisibilityTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    [DataRow(5)]
+    public async Task PersonalPlaylistCoverUsesFirstFourStoriesInSavedOrder(int count)
+    {
+        var stories = Enumerable.Range(1, count).Select(i =>
+            new StoryItem($"story-{i}", $"Story {i}", "", $"/cover-{i}.png", "audio.mp3")).ToArray();
+        var ordered = stories.Reverse().ToArray();
+        SubscriberPlaylist[] saved = [new(Guid.NewGuid(), "Padstories", ordered.Select(s => s.Slug).ToArray())];
+        var html = await RenderAsync(true, [], myStoriesEnabled: true, savedPlaylists: saved, catalogStories: stories);
+        using var document = new HtmlParser().ParseDocument(html);
+        var card = document.QuerySelector("section[aria-labelledby='luister-my-stories-heading'] .story-carousel-cover")!;
+        Assert.AreEqual(count > 1, card.QuerySelector(".personal-playlist-grid") is not null);
+        Assert.HasCount(count > 1 ? 4 : 0, card.QuerySelectorAll(".personal-playlist-tile"));
+        var expected = count == 0 ? [StoryItem.PlaceholderImagePath] : ordered.Take(4).Select(s => s.ImagePath).ToArray();
+        CollectionAssert.AreEqual(expected, card.QuerySelectorAll("img").Select(img => img.GetAttribute("src")).ToArray());
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task ConnectingLuisterReusesThePrerenderedPersonalSection(bool hasPlaylist)
@@ -210,7 +232,7 @@ public sealed class LuisterGratisPlaylistVisibilityTests
     }
 
     private static async Task<string> RenderAsync(bool signedIn, string[] activeTiers, bool includeGratis = true, bool featureGratis = false, bool firstVisit = false, int gratisSortOrder = 2, IReadOnlyList<LuisterFeaturedImage>? featuredImages = null,
-        bool myStoriesEnabled = false, IReadOnlyList<SubscriberPlaylist>? savedPlaylists = null, bool reconnect = false, Action? onPrivateRead = null)
+        bool myStoriesEnabled = false, IReadOnlyList<SubscriberPlaylist>? savedPlaylists = null, bool reconnect = false, Action? onPrivateRead = null, IReadOnlyList<StoryItem>? catalogStories = null)
     {
         var freeStory = new StoryItem("gratis-storie", "Gratis storie", "", "/cover.png", "audio.mp3", AccessLevel: "free");
         var playlists = new List<StoryPlaylist>
@@ -246,7 +268,7 @@ public sealed class LuisterGratisPlaylistVisibilityTests
                 nameof(IStoryCatalogService.GetLuisterPlaylistsAsync) => Task.FromResult<IReadOnlyList<StoryPlaylist>>(playlists),
                 nameof(IStoryCatalogService.GetMyStoriesConfigurationAsync) when signedIn => Task.FromResult<StoryPlaylist?>(
                     myStoriesEnabled ? new("my-stories", "My Stories", null, 4, [], IsSystemPlaylist: true, SystemKey: "my-stories") : null),
-                nameof(IStoryCatalogService.GetLuisterStoriesAsync) => Task.FromResult<IReadOnlyList<StoryItem>>([freeStory]),
+                nameof(IStoryCatalogService.GetLuisterStoriesAsync) => Task.FromResult(catalogStories ?? [freeStory]),
                 _ => throw new InvalidOperationException("Unexpected catalog operation.")
             }))
             .AddSingleton(Service<ISubscriberPlaylistService>(method =>

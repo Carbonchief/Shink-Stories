@@ -33,9 +33,14 @@ public static class SubscriberPlaylistPlayback
     {
         var available = playlist.StorySlugs.Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(slug => storiesBySlug.GetValueOrDefault(slug)).OfType<StoryItem>();
-        var cover = coverOnly ? available.FirstOrDefault() : null;
+        var tracks = coverOnly ? available.Take(4).ToArray() : available.ToArray();
+        var cover = coverOnly ? tracks.FirstOrDefault() : null;
         var artwork = string.IsNullOrWhiteSpace(cover?.ImagePath) ? cover?.ThumbnailPath : cover.ImagePath;
         return new StoryPlaylist(playlist.PlaylistId.ToString("D"), playlist.Title, null, 0,
-            coverOnly ? [] : available.ToArray(), ShowcaseImagePath: artwork) { PlaylistId = playlist.PlaylistId };
+            coverOnly ? [] : tracks, ShowcaseImagePath: artwork) {
+                PlaylistId = playlist.PlaylistId,
+                CoverPaths = tracks.Take(4).Select(story => string.IsNullOrWhiteSpace(story.ThumbnailFileName)
+                    ? story.ImagePath : story.ThumbnailPath).ToArray()
+            };
     }
 }

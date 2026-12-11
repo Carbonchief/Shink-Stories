@@ -66,6 +66,9 @@ public class MobilePersonalPlaylistFeedTests
         Assert.AreEqual(id, cards[0].PersonalPlaylistId);
         Assert.AreEqual("Reistyd", cards[0].Title);
         StringAssert.EndsWith(cards[0].ArtworkUrl, "/cover-100.png");
+        CollectionAssert.AreEqual(new[] { "cover-100.png", "cover-99.png", "cover-98.png", "cover-97.png" },
+            cards[0].CoverUrls!.Select(url => new Uri(url).Segments.Last()).ToArray());
+        Assert.IsEmpty(cards[1].CoverUrls!);
         Assert.IsTrue(cards.All(p => p.Stories.Count == 0 && p.ShowcaseStory is null));
 
         const string cardPath = "/api/mobile/luister?compact=true&personalOnly=true";

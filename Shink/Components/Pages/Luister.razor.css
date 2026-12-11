@@ -620,6 +620,38 @@ h1 {
     aspect-ratio: 1 / 1;
 }
 
+[aria-labelledby="luister-my-stories-heading"] .luister-speellyste-cover {
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid rgba(40, 70, 78, 0.12);
+    border-radius: 21px;
+    background: rgba(255, 255, 255, 0.16);
+    box-shadow: 0 3px 10px rgba(27, 56, 63, 0.08);
+}
+
+[aria-labelledby="luister-my-stories-heading"] .luister-speellyste-image {
+    border-radius: 12px;
+}
+
+.personal-playlist-grid {
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+    aspect-ratio: 1;
+    gap: 6px;
+}
+
+.personal-playlist-tile {
+    overflow: hidden;
+    border-radius: 12px;
+    background: #487674;
+}
+
+.personal-playlist-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .luister-speellyste-link {
     width: 100%;
 }

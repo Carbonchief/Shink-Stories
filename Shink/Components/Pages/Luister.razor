@@ -736,16 +736,36 @@ else
                                    draggable="false"
                                    aria-label="Maak @playlistTitle se speellys oop">
                                     <span class="story-carousel-cover luister-speellyste-cover">
-                                        <img referrerpolicy="same-origin" class="story-carousel-image luister-speellyste-image"
-                                             src="@playlistImagePath"
-                                             sizes="(max-width: 620px) 76vw, (max-width: 980px) 46vw, 360px"
-                                             draggable="false"
-                                             alt="Voorblad vir @playlistTitle speellys"
-                                             width="1024"
-                                             height="576"
-                                             loading="@(prioritizeCover ? "eager" : "lazy")" fetchpriority="@(prioritizeCover ? "high" : null)"
-                                             decoding="async"
-                                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                        @if (personalSection is not null && playlist.Stories.Count > 1)
+                                        {
+                                            <span class="personal-playlist-grid" aria-hidden="true">
+                                                @for (var slot = 0; slot < 4; slot++)
+                                                {
+                                                    <span class="personal-playlist-tile">
+                                                        @if (slot < playlist.Stories.Count)
+                                                        {
+                                                            var cover = playlist.Stories[slot];
+                                                            <img referrerpolicy="same-origin" src="@(string.IsNullOrWhiteSpace(cover.ThumbnailFileName) ? cover.BrowserCoverPath : cover.BrowserThumbnailPath)"
+                                                                 alt="" draggable="false" loading="@(prioritizeCover ? "eager" : "lazy")" decoding="async"
+                                                                 onerror="this.style.visibility='hidden'" />
+                                                        }
+                                                    </span>
+                                                }
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <img referrerpolicy="same-origin" class="story-carousel-image luister-speellyste-image"
+                                                 src="@playlistImagePath"
+                                                 sizes="(max-width: 620px) 76vw, (max-width: 980px) 46vw, 360px"
+                                                 draggable="false"
+                                                 alt="Voorblad vir @playlistTitle speellys"
+                                                 width="1024"
+                                                 height="576"
+                                                 loading="@(prioritizeCover ? "eager" : "lazy")" fetchpriority="@(prioritizeCover ? "high" : null)"
+                                                 decoding="async"
+                                                 onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                        }
                                         <span class="story-cover-play" aria-hidden="true">
                                             <i class="story-cover-play-icon fa-solid fa-images" aria-hidden="true"></i>
                                         </span>

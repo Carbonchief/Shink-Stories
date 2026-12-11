@@ -4285,6 +4285,7 @@ app.MapGet("/api/mobile/luister", async (
                 child.Title,
                 PersonalPlaylistId = child.PlaylistId,
                 ArtworkUrl = BuildMobilePlaylistArtworkUri(httpContext, child),
+                CoverUrls = BuildPersonalCoverUrls(httpContext, child),
                 BackdropUrl = BuildMobilePlaylistBackdropUri(httpContext, child),
                 Stories = Array.Empty<MobileStorySummaryResponse>()
             })
@@ -4346,7 +4347,7 @@ app.MapGet("/api/mobile/luister", async (
     if (await personalSectionTask is { } personal)
     {
         sections.Add(new MobileLuisterSectionResponse(StoryPlaylist.MyStoriesSystemKey, personal.Title, personal.SortOrder, null,
-            personal.PersonalPlaylists.Select(child => MapPlaylist(child) with { PersonalPlaylistId = child.PlaylistId }).ToArray()));
+            personal.PersonalPlaylists.Select(child => MapPlaylist(child) with { PersonalPlaylistId = child.PlaylistId, CoverUrls = BuildPersonalCoverUrls(httpContext, child) }).ToArray()));
     }
 
     var orderedSections = sections
@@ -8371,6 +8372,9 @@ static MobilePlaylistResponse BuildMobilePlaylistResponse(HttpContext httpContex
         FontColorHex: playlist.FontColorHex);
 }
 
+static string[] BuildPersonalCoverUrls(HttpContext httpContext, StoryPlaylist playlist) =>
+    playlist.CoverPaths.Select(path => ToMobileMediaUri(httpContext, path)).ToArray();
+
 static string BuildMobilePlaylistArtworkUri(HttpContext httpContext, StoryPlaylist playlist)
 {
     var candidates = new[]
@@ -8986,7 +8990,8 @@ sealed record MobilePlaylistResponse(
     string? BackgroundStartColorHex,
     string? BackgroundEndColorHex,
     string? FontColorHex,
-    Guid? PersonalPlaylistId = null);
+    Guid? PersonalPlaylistId = null,
+    IReadOnlyList<string>? CoverUrls = null);
 sealed record MobileLuisterResponse(
     bool HasPaidSubscription,
     IReadOnlyList<MobilePlaylistResponse> Playlists,
