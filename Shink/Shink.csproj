@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <StaticWebAssetContentTypeMapping Include="image/avif" Pattern="*.avif" Priority="1" Cache="$(StaticWebAssetEndpointDefaultMediaCacheControlHeader)" />
     <InternalsVisibleTo Include="Shink.Tests" />
     <Compile Remove="artifacts\**\*.cs" />
     <Compile Remove=".artifacts\**\*.cs" />

@@ -27,6 +27,32 @@ public sealed class LuisterGratisPlaylistVisibilityTests
             .Select(tier => new object[] { tier });
 
     [TestMethod]
+    public void LuisterKeepsTheCatalogueInTheInitialHtml()
+    {
+        Assert.IsFalse(typeof(Luister).GetCustomAttribute<StreamRenderingAttribute>()?.Enabled ?? false);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task OnlyTheFirstRenderedCoverLoadsEagerly(bool firstGratisVisit, bool featureGratis)
+    {
+        var html = await RenderAsync(signedIn: true, activeTiers: ["gratis"],
+            firstVisit: firstGratisVisit, featureGratis: featureGratis);
+        using var document = new HtmlParser().ParseDocument(html);
+        var covers = document.QuerySelectorAll("section.stories-carousel-section img");
+        Assert.IsGreaterThan(1, covers.Length);
+        Assert.AreEqual("eager", covers[0].GetAttribute("loading"));
+        Assert.AreEqual("high", covers[0].GetAttribute("fetchpriority"));
+        foreach (var cover in covers.Skip(1))
+        {
+            Assert.AreEqual("lazy", cover.GetAttribute("loading"));
+            Assert.IsFalse(cover.HasAttribute("fetchpriority"));
+        }
+    }
+
+    [TestMethod]
     [DynamicData(nameof(ActivePaidTiers))]
     public async Task Luister_ActivePaidTier_HidesGratisSectionAndCarouselEntry(string tier)
     {

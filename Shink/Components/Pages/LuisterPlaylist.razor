@@ -116,8 +116,8 @@ else
                      oncontextmenu="return false;">
                     <div class="playlist-player-grid">
                         <div class="@StoryCoverWrapClass">
-                            <img src="@CurrentStory.ThumbnailPath"
-                                 srcset="@($"{CurrentStory.ThumbnailPath} 640w, {CurrentStory.ImagePath} 1024w")"
+                            <img referrerpolicy="same-origin" src="@CurrentStory.BrowserThumbnailPath"
+                                 srcset="@($"{CurrentStory.BrowserThumbnailPath} 640w, {CurrentStory.BrowserCoverPath} 1024w")"
                                  sizes="(max-width: 920px) calc(100vw - 2rem), 900px"
                                  alt="Voorblad van @CurrentStory.Title"
                                  class="story-cover"
@@ -336,9 +336,9 @@ else
                                         aria-pressed="@(isActive ? "true" : "false")"
                                         aria-current="@(isActive ? "true" : null)">
                                     <span class="playlist-track-index">@(index + 1)</span>
-                                    <img class="playlist-track-image"
-                                         src="@story.ThumbnailPath"
-                                         srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                                    <img referrerpolicy="same-origin" class="playlist-track-image"
+                                         src="@story.BrowserThumbnailPath"
+                                         srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                                          sizes="64px"
                                          alt=""
                                          width="64"

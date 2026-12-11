@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Shink.Components.Content;
 
@@ -37,8 +38,36 @@ public sealed record StoryItem(
         ? ResolveAssetPath($"thumbs/{ImageFileName}")
         : ResolveAssetPath(ThumbnailFileName);
 
-    private static string ResolveAssetPath(string fileName)
+    // Render these on images with referrerpolicy="same-origin". The media host
+    // rejects cross-site referrers. Other consumers keep their existing URLs.
+    [JsonIgnore]
+    public string BrowserCoverPath => ResolveAssetPath(ImageFileName, directCover: true);
+
+    [JsonIgnore]
+    public string BrowserThumbnailPath
     {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ThumbnailFileName))
+                return ResolveAssetPath(ThumbnailFileName, directCover: true);
+
+            if (ImageFileName.StartsWith('/') || Uri.TryCreate(ImageFileName, UriKind.Absolute, out _))
+                return BrowserCoverPath;
+
+            return ThumbnailPath;
+        }
+    }
+
+    private static string ResolveAssetPath(string fileName, bool directCover = false)
+    {
+        if (directCover && fileName.StartsWith("/media/image?", StringComparison.Ordinal))
+        {
+            var query = QueryHelpers.ParseQuery(fileName[fileName.IndexOf('?')..]);
+            if (query.TryGetValue("src", out var sources) && sources.Count == 1 &&
+                Uri.TryCreate(sources[0], UriKind.Absolute, out var source) && IsPublicStoryImage(source))
+                return source.AbsoluteUri;
+        }
+
         if (fileName.StartsWith("/", StringComparison.Ordinal))
         {
             return EncodeLocalPath(fileName);
@@ -48,11 +77,16 @@ public sealed record StoryItem(
             (string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
              string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
-            return RewriteAbsoluteAssetUri(absoluteUri);
+            return directCover && IsPublicStoryImage(absoluteUri) ? absoluteUri.AbsoluteUri : RewriteAbsoluteAssetUri(absoluteUri);
         }
 
         return ToAssetPath(fileName);
     }
+
+    private static bool IsPublicStoryImage(Uri source) =>
+        source.Scheme == Uri.UriSchemeHttps && source.IsDefaultPort && source.UserInfo.Length == 0 &&
+        string.Equals(source.Host, "media.prioritybit.co.za", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetExtension(source.AbsolutePath).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif" or ".gif";
 
     public static string RewriteImagePathForBrowser(string imagePath)
     {

@@ -127,7 +127,7 @@
                         <article class="my-story-card @(story.IsCompleted ? "is-complete" : null)" role="listitem">
                             <a class="my-story-link" href="@story.LinkPath" aria-label="@($"Maak {story.Title} oop")">
                                 <span class="my-story-image-shell" aria-hidden="true">
-                                    <img src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
+                                    <img referrerpolicy="same-origin" src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
                                          onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                     <span class="my-story-play">
                                         <i class="my-story-play-icon fa-solid fa-play" aria-hidden="true"></i>
@@ -172,7 +172,7 @@
                         <article class="my-story-card" role="listitem">
                             <a class="my-story-link" href="@story.LinkPath" aria-label="@($"Maak {story.Title} oop")">
                                 <span class="my-story-image-shell" aria-hidden="true">
-                                    <img src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
+                                    <img referrerpolicy="same-origin" src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
                                          onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                     <span class="my-story-play">
                                         <i class="my-story-play-icon fa-solid fa-play" aria-hidden="true"></i>
@@ -217,7 +217,7 @@
                         <article class="my-story-card is-complete" role="listitem">
                             <a class="my-story-link" href="@story.LinkPath" aria-label="@($"Maak {story.Title} oop")">
                                 <span class="my-story-image-shell" aria-hidden="true">
-                                    <img src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
+                                    <img referrerpolicy="same-origin" src="@story.ImagePath" alt="" width="640" height="485" loading="lazy" decoding="async" draggable="false"
                                          onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                     <span class="my-story-play">
                                         <i class="my-story-play-icon fa-solid fa-play" aria-hidden="true"></i>
@@ -367,7 +367,7 @@
         var hasCatalogStory = storiesBySlug.TryGetValue(progress.StorySlug, out var catalogStory);
         var title = hasCatalogStory ? catalogStory!.Title : FormatFallbackTitle(progress.StorySlug);
         var imagePath = hasCatalogStory
-            ? catalogStory!.ThumbnailPath
+            ? catalogStory!.BrowserThumbnailPath
             : StoryItem.PlaceholderImagePath;
         var linkPath = ResolveStoryLinkPath(progress);
         var durationLabel = ResolveDisplayDuration(
@@ -420,7 +420,7 @@
             return new MyStoryCard(
                 StorySlug: catalogStory.Slug,
                 Title: catalogStory.Title,
-                ImagePath: catalogStory.ThumbnailPath,
+                ImagePath: catalogStory.BrowserThumbnailPath,
                 LinkPath: linkPath,
                 DurationLabel: ResolveDisplayDuration(
                     progress.DurationSeconds,
@@ -435,7 +435,7 @@
         return new MyStoryCard(
             StorySlug: catalogStory.Slug,
             Title: catalogStory.Title,
-            ImagePath: catalogStory.ThumbnailPath,
+            ImagePath: catalogStory.BrowserThumbnailPath,
             LinkPath: linkPath,
             DurationLabel: ResolveDisplayDuration(catalogStory.DurationSeconds),
             ProgressPercent: 0m,

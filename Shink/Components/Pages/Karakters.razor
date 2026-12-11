@@ -318,7 +318,7 @@
                             @foreach (var story in ActiveProfileCard.RelatedStories)
                             {
                                 <a href="@story.Path" class="character-profile-story-link">
-                                    <img src="@story.CoverPath"
+                                    <img referrerpolicy="same-origin" src="@story.CoverPath"
                                          alt="Voorblad van @story.Title"
                                          class="character-profile-story-cover"
                                          loading="lazy"
@@ -853,8 +853,8 @@
         IReadOnlyList<StoryItem> luisterStories)
     {
         return freeStories
-            .Select(story => new StoryLinkInfo(story.Slug, story.Title, $"/luister/{Uri.EscapeDataString(story.Slug)}", "free", story.ImagePath))
-            .Concat(luisterStories.Select(story => new StoryLinkInfo(story.Slug, story.Title, $"/luister/{Uri.EscapeDataString(story.Slug)}", story.AccessLevel, story.ImagePath)))
+            .Select(story => new StoryLinkInfo(story.Slug, story.Title, $"/luister/{Uri.EscapeDataString(story.Slug)}", "free", story.BrowserCoverPath))
+            .Concat(luisterStories.Select(story => new StoryLinkInfo(story.Slug, story.Title, $"/luister/{Uri.EscapeDataString(story.Slug)}", story.AccessLevel, story.BrowserCoverPath)))
             .GroupBy(story => story.Slug, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
     }

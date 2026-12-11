@@ -112,8 +112,8 @@ else
             else
             {
                 <div class="story-cover-wrap">
-                <img src="@CurrentStory.ThumbnailPath"
-                     srcset="@($"{CurrentStory.ThumbnailPath} 640w, {CurrentStory.ImagePath} 1024w")"
+                <img referrerpolicy="same-origin" src="@CurrentStory.BrowserThumbnailPath"
+                     srcset="@($"{CurrentStory.BrowserThumbnailPath} 640w, {CurrentStory.BrowserCoverPath} 1024w")"
                      sizes="(max-width: 640px) 100vw, (max-width: 1200px) 94vw, 1180px"
                      alt="Voorblad van @CurrentStory.Title" class="story-cover"
                      role="button"
@@ -410,8 +410,8 @@ else
                                aria-current="@(isActiveStory ? "page" : null)"
                                aria-label="@(isActiveStory ? $"Huidige storie: {story.Title}" : $"Gaan na {story.Title}")">
                                 <span class="story-carousel-cover">
-                                    <img src="@story.ThumbnailPath"
-                                         srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                                    <img referrerpolicy="same-origin" src="@story.BrowserThumbnailPath"
+                                         srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                                          sizes="(max-width: 620px) 68vw, (max-width: 980px) 42vw, 220px"
                                          class="story-carousel-image"
                                          draggable="false"

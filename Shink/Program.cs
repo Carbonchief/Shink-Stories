@@ -115,7 +115,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         {
             OnCheckSlidingExpiration = context =>
             {
-                if (IsWebsiteBrowserRequest(context.HttpContext))
+                if (IsWebsiteBrowserRequest(context.HttpContext) || IsPublicAssetRequest(context.HttpContext))
                 {
                     context.ShouldRenew = false;
                 }
@@ -124,6 +124,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             },
             OnValidatePrincipal = async context =>
             {
+                // Public files have no account-specific response or session activity.
+                if (IsPublicAssetRequest(context.HttpContext))
+                {
+                    context.RejectPrincipal();
+                    return;
+                }
+
                 if (!(context.Principal?.Identity?.IsAuthenticated ?? false))
                 {
                     return;
@@ -4950,7 +4957,7 @@ if (args.Any(argument => string.Equals(argument, "--retry-overdue-paystack", Str
 }
 
 app.MapProfileAvatarEndpoints();
-app.MapStaticAssets();
+app.MapStaticAssets().WithMetadata(new PublishedStaticAsset());
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
@@ -5201,6 +5208,23 @@ static bool IsLikelySameSiteRequest(HttpContext httpContext)
     }
 
     return string.Equals(refererUri.Host, httpContext.Request.Host.Host, StringComparison.OrdinalIgnoreCase);
+}
+
+static bool IsPublicAssetRequest(HttpContext context)
+{
+    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        return false;
+
+    var endpoint = context.GetEndpoint();
+    var path = context.Request.Path;
+    if (endpoint?.Metadata.GetMetadata<PublishedStaticAsset>() is not null)
+    {
+        return IsImagePath(path.Value) || Path.GetExtension(path.Value)?.ToLowerInvariant() is
+            ".css" or ".js" or ".mjs" or ".woff" or ".woff2" or ".ttf" or ".otf";
+    }
+
+    // Uploaded branding images can be served by StaticFileMiddleware outside the manifest.
+    return endpoint is null && path.StartsWithSegments("/branding") && IsImagePath(path.Value);
 }
 
 static bool IsWebsiteBrowserRequest(HttpContext context) =>
@@ -9064,6 +9088,7 @@ sealed record MobileCharacterUnlockProgress(
 }
 sealed record MobileContentBlockResponse(string Key, string Title, string Body, string ImageUrl);
 sealed record MobileAboutResponse(IReadOnlyList<MobileContentBlockResponse> Blocks);
+sealed class PublishedStaticAsset;
 sealed record AuthCookieSignInResult(bool IsSuccess, string? ErrorMessage = null);
 sealed record GooglePkceStateCookiePayload(
     DateTimeOffset ExpiresAtUtc,

@@ -22,7 +22,10 @@
 
 <PageTitle>Schink Stories | Afrikaanse kinderstories</PageTitle>
 <HeadContent>
-    <link rel="preload" href="/branding/Schink_Stories_01.png" as="image" fetchpriority="high" />
+    <link rel="preload" href="/branding/Schink_Stories_01.png" as="image" media="(min-width: 701px)" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/avif" media="(max-width: 700px)" fetchpriority="high"
+          imagesrcset="/branding/Schink_Stories_01-480.avif 480w, /branding/Schink_Stories_01-800.avif 800w"
+          imagesizes="(max-width: 570px) 100vw, 570px" />
     <link rel="canonical" href="@HomeCanonicalUrl" />
     <meta name="description" content="Afrikaanse kinderstories en veilige oudiostories vir gesinne. Luister saam en bou karakter, een storie op 'n slag." />
     <meta property="og:type" content="website" />
@@ -54,8 +57,12 @@
         </div>
 
         <div class="hero-media">
-            <img src="/branding/Schink_Stories_01.png" alt="Schink Stories hoofbeeld"
-                 width="1200" height="655" loading="eager" fetchpriority="high" decoding="async" />
+            <picture class="responsive-hero-picture">
+                <source type="image/avif" media="(max-width: 700px)"
+                        srcset="/branding/Schink_Stories_01-480.avif 480w, /branding/Schink_Stories_01-800.avif 800w" sizes="(max-width: 570px) 100vw, 570px" />
+                <img src="/branding/Schink_Stories_01.png" alt="Schink Stories hoofbeeld"
+                     width="1200" height="655" loading="eager" fetchpriority="high" decoding="async" />
+            </picture>
         </div>
     </div>
 
@@ -234,9 +241,9 @@ else
                                draggable="false"
                                aria-label="Luister @story.Title">
                                 <span class="story-carousel-cover">
-                                    <img class="story-carousel-image"
-                                         src="@story.ThumbnailPath"
-                                         srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                                    <img referrerpolicy="same-origin" class="story-carousel-image"
+                                         src="@story.BrowserThumbnailPath"
+                                         srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                                          sizes="(max-width: 620px) 56vw, (max-width: 900px) 35vw, 240px"
                                          draggable="false"
                                          alt="Voorblad van @story.Title" width="640" height="485" loading="lazy" decoding="async"
@@ -255,9 +262,9 @@ else
                                     @onclick="@(() => ShowAccessPopupForPath(storyPath))"
                                     aria-label="Luister @story.Title">
                                 <span class="story-carousel-cover">
-                                    <img class="story-carousel-image"
-                                         src="@story.ThumbnailPath"
-                                         srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                                    <img referrerpolicy="same-origin" class="story-carousel-image"
+                                         src="@story.BrowserThumbnailPath"
+                                         srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                                          sizes="(max-width: 620px) 56vw, (max-width: 900px) 35vw, 240px"
                                          draggable="false"
                                          alt="Voorblad van @story.Title" width="640" height="485" loading="lazy" decoding="async"

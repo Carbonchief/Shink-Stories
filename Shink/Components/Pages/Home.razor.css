@@ -303,6 +303,10 @@
     text-shadow: 0 10px 24px rgba(9, 40, 48, 0.18);
 }
 
+.responsive-hero-picture {
+    display: contents;
+}
+
 .hero-media {
     width: 100%;
     display: flex;

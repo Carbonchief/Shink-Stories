@@ -6,7 +6,7 @@
 
 <dialog @ref="_dialog" class="@(SignedIn ? "playlist-picker" : null)" aria-labelledby="playlist-add-heading">
     <header>
-        <img src="@Story.ThumbnailPath" alt="" />
+        <img referrerpolicy="same-origin" src="@Story.BrowserThumbnailPath" alt="" />
         <div>
             <h2 id="playlist-add-heading" tabindex="-1" autofocus>@(Heading)</h2>
             <p>@Story.Title</p>

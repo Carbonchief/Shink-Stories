@@ -51,6 +51,10 @@
     text-align: center;
 }
 
+.responsive-hero-picture {
+    display: contents;
+}
+
 .gratis-banner {
     width: auto;
     max-height: min(500px, calc(100svh - var(--luister-first-screen-reserve)));

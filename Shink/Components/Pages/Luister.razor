@@ -2,6 +2,7 @@
 @inject Microsoft.Extensions.Options.IOptions<SiteOptions> PublicSite
 @rendermode InteractiveServer
 @inherits PrerenderedPage
+@attribute [StreamRendering(false)]
 @using System.Globalization
 @using System.Security.Claims
 @using System.Text.Json
@@ -19,6 +20,7 @@
 
 <PageTitle>Schink Stories | Afrikaanse oudiostories</PageTitle>
 <HeadContent>
+    <link rel="preconnect" href="https://media.prioritybit.co.za" />
     <link rel="canonical" href="@LuisterCanonicalUrl" />
     <meta name="description" content="Luister na veilige Afrikaanse oudiostories vir kinders en gesinne. Ontdek gratis en nuwe Schink Stories." />
     <meta property="og:type" content="website" />
@@ -41,8 +43,12 @@
 
 <div class="luister-page-shell">
     <section class="gratis-hero">
-        <img class="gratis-banner" src="/branding/DIS_STORIETYD.png"
-             alt="Luister stories banner" loading="eager" fetchpriority="high" decoding="async" />
+        <picture class="responsive-hero-picture">
+            <source type="image/avif" media="(max-width: 700px)"
+                    srcset="/branding/DIS_STORIETYD-480.avif 480w, /branding/DIS_STORIETYD-800.avif 800w" sizes="(max-width: 500px) 100vw, 500px" />
+            <img class="gratis-banner" src="/branding/DIS_STORIETYD.png"
+                 alt="Luister stories banner" width="1080" height="1080" loading="eager" fetchpriority="high" decoding="async" />
+        </picture>
     </section>
 
     <section class="luister-search-section" aria-labelledby="luister-soek-heading">
@@ -104,11 +110,14 @@ else if (FilteredLuisterPlaylists.Count == 0)
 }
 else
 {
+    var firstCoverPending = true;
     @foreach (var section in BuildOrderedLuisterSections())
     {
+        var prioritizeSection = firstCoverPending;
         @if (section.Kind == LuisterSectionKind.Speellyste)
         {
-            @RenderSpeellysteSection(section.SpeellystePlaylists, section.SquarePlaylistIds, section.FeaturedPlaylist)
+            @RenderSpeellysteSection(section.SpeellystePlaylists, section.SquarePlaylistIds, section.FeaturedPlaylist, prioritizeFirstCover: prioritizeSection)
+            firstCoverPending &= section.SpeellystePlaylists.Count == 0;
             @RenderFeaturedImagesAfter(section.Playlist)
             continue;
         }
@@ -121,7 +130,8 @@ else
 
         if (playlist.SystemKey == StoryPlaylist.MyStoriesSystemKey)
         {
-            @RenderSpeellysteSection(playlist.PersonalPlaylists, null, null, playlist)
+            @RenderSpeellysteSection(playlist.PersonalPlaylists, null, null, playlist, prioritizeFirstCover: prioritizeSection)
+            firstCoverPending &= playlist.PersonalPlaylists.Count == 0;
             @RenderFeaturedImagesAfter(playlist)
             continue;
         }
@@ -134,6 +144,10 @@ else
         var canOpenPlaylist = CanOpenPlaylist(playlist);
         var showcaseStory = GetPlaylistShowcaseStory(playlist);
         var hasShowcaseImage = playlist.ShowShowcaseImageOnLuisterPage && showcaseStory is not null;
+        if (hasShowcaseImage || playlistStories.Count > 0)
+        {
+            firstCoverPending = false;
+        }
         var isWeeklyPopularPlaylist = IsWeeklyPopularPlaylist(playlist);
 
         <section class="@BuildPlaylistSectionClass(playlist)" style="@BuildPlaylistAccentStyle(playlist)" aria-labelledby="@headingId">
@@ -164,9 +178,9 @@ else
                     : "luister-playlist-showcase";
                 var showcaseContent = RenderPlaylistShowcaseContent(
                     showcaseStoryTitle,
-                    showcaseStory.ThumbnailPath,
+                    showcaseStory.BrowserThumbnailPath,
                     "fa-play",
-                    $"{showcaseStory.ThumbnailPath} 640w, {showcaseStory.ImagePath} 1024w");
+                    $"{showcaseStory.BrowserThumbnailPath} 640w, {showcaseStory.BrowserCoverPath} 1024w", prioritize: prioritizeSection);
 
                 <div class="@showcaseClassName playlist-action-layout">
                     <PlaylistAddButton Story="showcaseStory" Selected="SelectPlaylistStory" />
@@ -196,6 +210,7 @@ else
                     @for (var storyIndex = 0; storyIndex < playlistStories.Count; storyIndex++)
                     {
                         var story = playlistStories[storyIndex];
+                        var prioritizeCover = prioritizeSection && !hasShowcaseImage && storyIndex == 0;
                         var canAccessStory = HasAccessToStory(story);
                         var storyTitle = string.IsNullOrWhiteSpace(story.Title) ? "hierdie storie" : story.Title.Trim();
                         var articleClassName = BuildStoryCarouselItemClass(story, isWeeklyPopularPlaylist);
@@ -215,12 +230,12 @@ else
                                        draggable="false"
                                        aria-label="Luister na @storyTitle">
                                         <span class="story-carousel-cover">
-                                            <img class="story-carousel-image"
-                                                 src="@story.ThumbnailPath"
-                                                 srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
-                                                 sizes="(max-width: 620px) 68vw, (max-width: 980px) 42vw, 320px"
+                                            <img referrerpolicy="same-origin" class="story-carousel-image"
+                                                 src="@story.BrowserThumbnailPath"
+                                                 srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
+                                                 sizes="(max-width: 620px) max(146px, 44vw), (max-width: 980px) max(170px, 42vw), 220px"
                                                  draggable="false"
-                                                 alt="Voorblad van @storyTitle" width="640" height="485" loading="lazy" decoding="async"
+                                                 alt="Voorblad van @storyTitle" width="640" height="485" loading="@(prioritizeCover ? "eager" : "lazy")" fetchpriority="@(prioritizeCover ? "high" : null)" decoding="async"
                                                  onerror="this.onerror=null;this.removeAttribute('srcset');this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                             <span class="story-cover-play" aria-hidden="true">
                                                 <i class="story-cover-play-icon fa-solid fa-play" aria-hidden="true"></i>
@@ -236,12 +251,12 @@ else
                                             @onclick="() => HandleStoryCardClickAsync(story)"
                                             aria-label="Luister na @storyTitle">
                                         <span class="story-carousel-cover">
-                                            <img class="story-carousel-image"
-                                                 src="@story.ThumbnailPath"
-                                                 srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
-                                                 sizes="(max-width: 620px) 68vw, (max-width: 980px) 42vw, 320px"
+                                            <img referrerpolicy="same-origin" class="story-carousel-image"
+                                                 src="@story.BrowserThumbnailPath"
+                                                 srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
+                                                 sizes="(max-width: 620px) max(146px, 44vw), (max-width: 980px) max(170px, 42vw), 220px"
                                                  draggable="false"
-                                                 alt="Voorblad van @storyTitle" width="640" height="485" loading="lazy" decoding="async"
+                                                 alt="Voorblad van @storyTitle" width="640" height="485" loading="@(prioritizeCover ? "eager" : "lazy")" fetchpriority="@(prioritizeCover ? "high" : null)" decoding="async"
                                                  onerror="this.onerror=null;this.removeAttribute('srcset');this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                             <span class="story-cover-play" aria-hidden="true">
                                                 <i class="story-cover-play-icon fa-solid fa-play" aria-hidden="true"></i>
@@ -308,16 +323,13 @@ else
     {
         _playlistStory = null;
         if (!changed) return;
-        await LoadMyStoriesSectionAsync((await AuthenticationStateProvider.GetAuthenticationStateAsync()).User);
+        var user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        ApplyMyStoriesSection(await SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(StoryCatalogService, SubscriberPlaylists, user));
         UpdateFilteredPlaylists();
     }
 
-    private async Task LoadMyStoriesSectionAsync(ClaimsPrincipal user, bool initialLoad = false)
+    private void ApplyMyStoriesSection(StoryPlaylist? section)
     {
-        Task<StoryPlaylist?> Load() => SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(StoryCatalogService, SubscriberPlaylists, user);
-        var section = initialLoad
-            ? await ReadPageDataAsync("my-stories", SignedInEmail, Load)
-            : await Load();
         var regular = LuisterPlaylists.Where(p => p.SystemKey != StoryPlaylist.MyStoriesSystemKey);
         LuisterPlaylists = section is null ? regular.ToArray() : regular.Append(section).ToArray();
     }
@@ -390,37 +402,24 @@ else
                 ? authState.User.FindFirst(ClaimTypes.Email)?.Value ?? authState.User.Identity?.Name
                 : null;
 
-            try
-            {
-                AccessProfile = await ReadPageDataAsync("access", SignedInEmail, () => ResolveLuisterAccessProfileAsync(authState.User));
-            }
-            catch
-            {
-                AccessProfile = new LuisterAccessProfile(false, false, false);
-            }
+            var accessTask = LoadAccessAsync(authState.User);
+            var playlistsTask = LoadPlaylistsAsync();
+            var personalTask = ReadPageDataAsync("my-stories", SignedInEmail,
+                () => SubscriberPlaylistPlayback.LoadMyStoriesSectionAsync(StoryCatalogService, SubscriberPlaylists, authState.User));
 
-            try
-            {
-                var playlists = await ReadPageDataAsync("playlists", SignedInEmail, () => StoryCatalogService.GetLuisterPlaylistsAsync(SignedInEmail));
-                if (playlists.Count > 0 && !string.IsNullOrWhiteSpace(SignedInEmail) &&
-                    !string.Equals(RecordedVisit?.Account, SignedInEmail, StringComparison.OrdinalIgnoreCase))
-                {
-                    var first = await SubscriptionLedgerService.RecordFirstLuisterVisitAsync(SignedInEmail, PageLoadId);
-                    RecordedVisit = new(SignedInEmail, first);
-                }
-                _featuredImagesByPlaylist = playlists.FirstOrDefault(IsSpeellysteSystemPlaylist)?.LuisterFeaturedImages
-                    ?.ToLookup(image => image.AfterPlaylistId);
-                LuisterPlaylists = playlists
-                    .Where(playlist => !AccessProfile.HasStoryCornerOrAll ||
-                        !string.Equals(GetPlaylistSlug(playlist), StoryAccessPolicy.GratisPlaylistSlug, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-            }
-            catch
-            {
-                LuisterPlaylists = Array.Empty<StoryPlaylist>();
-            }
+            await Task.WhenAll(accessTask, playlistsTask);
+            AccessProfile = await accessTask;
+            var playlists = await playlistsTask;
+            _featuredImagesByPlaylist = playlists.FirstOrDefault(IsSpeellysteSystemPlaylist)?.LuisterFeaturedImages
+                ?.ToLookup(image => image.AfterPlaylistId);
+            LuisterPlaylists = playlists
+                .Where(playlist => !AccessProfile.HasStoryCornerOrAll ||
+                    !string.Equals(GetPlaylistSlug(playlist), StoryAccessPolicy.GratisPlaylistSlug, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
 
-            await LoadMyStoriesSectionAsync(authState.User, initialLoad: true);
+            var visitTask = RecordVisitAsync(playlists.Count);
+            await Task.WhenAll(visitTask, personalTask);
+            ApplyMyStoriesSection(await personalTask);
             UpdateFilteredPlaylists();
             if (RendererInfo.IsInteractive)
             {
@@ -438,6 +437,52 @@ else
         {
             IsLoadingPage = false;
             await UpdateEmptyStateVisibilityAsync();
+        }
+    }
+
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private async Task RecordVisitAsync(int playlistCount)
+    {
+        var account = SignedInEmail;
+        if (playlistCount == 0 || string.IsNullOrWhiteSpace(account) ||
+            string.Equals(RecordedVisit?.Account, account, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var visitId = PageLoadId;
+        if (!IsGratisOnlyUser() && HttpContext is not null && !RendererInfo.IsInteractive)
+        {
+            // Only a gratis subscriber's first visit changes the initial playlist order.
+            var ledger = SubscriptionLedgerService;
+            HttpContext.Response.OnCompleted(() => ledger.RecordFirstLuisterVisitAsync(account, visitId));
+            RecordedVisit = new(account, false);
+            return;
+        }
+
+        RecordedVisit = new(account, await SubscriptionLedgerService.RecordFirstLuisterVisitAsync(account, visitId));
+    }
+
+    private async Task<LuisterAccessProfile> LoadAccessAsync(ClaimsPrincipal user)
+    {
+        try
+        {
+            return await ReadPageDataAsync("access", SignedInEmail, () => ResolveLuisterAccessProfileAsync(user));
+        }
+        catch
+        {
+            return new(false, false, false);
+        }
+    }
+
+    private async Task<IReadOnlyList<StoryPlaylist>> LoadPlaylistsAsync()
+    {
+        try
+        {
+            return await ReadPageDataAsync("playlists", SignedInEmail, () => StoryCatalogService.GetLuisterPlaylistsAsync(SignedInEmail));
+        }
+        catch
+        {
+            return Array.Empty<StoryPlaylist>();
         }
     }
 
@@ -630,16 +675,16 @@ else
         @<img @key="image.Id" class="luister-featured-image" src="@StoryItem.RewriteImagePathForBrowser(image.ImagePath)"
               alt="@image.AltText" loading="lazy" decoding="async" />;
 
-    private RenderFragment RenderPlaylistShowcaseContent(string title, string imagePath, string iconClass, string? imageSources = null) => @<text>
+    private RenderFragment RenderPlaylistShowcaseContent(string title, string imagePath, string iconClass, string? imageSources = null, bool prioritize = false) => @<text>
         <span class="luister-playlist-showcase-cover">
-            <img class="luister-playlist-showcase-image"
+            <img referrerpolicy="same-origin" class="luister-playlist-showcase-image"
                  src="@imagePath"
                  srcset="@imageSources"
                  sizes="(max-width: 900px) calc(100vw - 2rem), 720px"
                  alt="Voorblad van @title"
                  width="1024"
                  height="576"
-                 loading="lazy"
+                 loading="@(prioritize ? "eager" : "lazy")" fetchpriority="@(prioritize ? "high" : null)"
                  decoding="async"
                  onerror="this.onerror=null;this.removeAttribute('srcset');this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
             <span class="story-cover-play" aria-hidden="true">
@@ -652,7 +697,7 @@ else
     private RenderFragment RenderSpeellysteSection(
         IReadOnlyList<StoryPlaylist> speellysteCarouselPlaylists,
         IReadOnlySet<Guid>? squarePlaylistIds,
-        StoryPlaylist? featuredPlaylist, StoryPlaylist? personalSection = null) => @<text>
+        StoryPlaylist? featuredPlaylist, StoryPlaylist? personalSection = null, bool prioritizeFirstCover = false) => @<text>
         @if (speellysteCarouselPlaylists.Count > 0)
         {
             var heading = personalSection?.Title ?? "Speellyste";
@@ -667,7 +712,7 @@ else
                            href="@GetPlaylistShowcaseHref(GetPlaylistSlug(featuredPlaylist))"
                            data-enhance-nav="false"
                            aria-label="Maak die speellys @featuredTitle oop">
-                            @RenderPlaylistShowcaseContent(featuredTitle, GetPlaylistCarouselImagePath(featuredPlaylist), "fa-images")
+                            @RenderPlaylistShowcaseContent(featuredTitle, GetPlaylistCarouselImagePath(featuredPlaylist), "fa-images", prioritize: prioritizeFirstCover)
                         </a>
                     </div>
                 }
@@ -680,6 +725,7 @@ else
                             var playlistSlug = GetPlaylistSlug(playlist);
                             var playlistShowcasePath = personalSection is null ? GetPlaylistShowcaseHref(playlistSlug) : $"/my-stories/speellys/{playlist.PlaylistId:D}";
                             var playlistImagePath = GetPlaylistCarouselImagePath(playlist);
+                            var prioritizeCover = prioritizeFirstCover && featuredPlaylist is null && playlistIndex == 0;
                             var useSquareCover = personalSection is not null || squarePlaylistIds?.Contains(playlist.PlaylistId) == true;
 
                             <article @key="playlist.Slug" class="story-carousel-item luister-speellyste-item"
@@ -690,14 +736,14 @@ else
                                    draggable="false"
                                    aria-label="Maak @playlistTitle se speellys oop">
                                     <span class="story-carousel-cover luister-speellyste-cover">
-                                        <img class="story-carousel-image luister-speellyste-image"
+                                        <img referrerpolicy="same-origin" class="story-carousel-image luister-speellyste-image"
                                              src="@playlistImagePath"
                                              sizes="(max-width: 620px) 76vw, (max-width: 980px) 46vw, 360px"
                                              draggable="false"
                                              alt="Voorblad vir @playlistTitle speellys"
                                              width="1024"
                                              height="576"
-                                             loading="lazy"
+                                             loading="@(prioritizeCover ? "eager" : "lazy")" fetchpriority="@(prioritizeCover ? "high" : null)"
                                              decoding="async"
                                              onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
                                         <span class="story-cover-play" aria-hidden="true">
@@ -733,13 +779,13 @@ else
         var preferredStory = playlist.PreferredStory;
         if (preferredStory is not null)
         {
-            var preferredStoryImage = NormalizeOptionalImagePath(preferredStory.ImagePath);
+            var preferredStoryImage = preferredStory.BrowserCoverPath;
             if (!string.IsNullOrWhiteSpace(preferredStoryImage))
             {
                 return preferredStoryImage;
             }
 
-            var preferredStoryThumbnail = NormalizeOptionalImagePath(preferredStory.ThumbnailPath);
+            var preferredStoryThumbnail = preferredStory.BrowserThumbnailPath;
             if (!string.IsNullOrWhiteSpace(preferredStoryThumbnail))
             {
                 return preferredStoryThumbnail;

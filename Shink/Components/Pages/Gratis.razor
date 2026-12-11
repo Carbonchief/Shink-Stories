@@ -47,8 +47,8 @@
             {
                 <article class="gratis-card">
                     <a class="gratis-cover-link" href="@($"/gratis/{story.Slug}")" aria-label="Luister na @story.Title">
-                        <img src="@story.ThumbnailPath"
-                             srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                        <img referrerpolicy="same-origin" src="@story.BrowserThumbnailPath"
+                             srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                              sizes="(max-width: 760px) 100vw, (max-width: 1120px) 50vw, 33vw"
                              alt="Voorblad van @story.Title" width="640" height="485" loading="lazy" decoding="async"
                              onerror="this.onerror=null;this.removeAttribute('srcset');this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />

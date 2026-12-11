@@ -129,9 +129,9 @@ else
                                @onclick:preventDefault="true"
                                aria-label="Luister na @ShowcaseStory.Title">
                                 <span class="playlist-showcase-feature-cover">
-                                    <img class="playlist-showcase-feature-image"
-                                         src="@ShowcaseStory.ThumbnailPath"
-                                         srcset="@($"{ShowcaseStory.ThumbnailPath} 640w, {ShowcaseStory.ImagePath} 1024w")"
+                                    <img referrerpolicy="same-origin" class="playlist-showcase-feature-image"
+                                         src="@ShowcaseStory.BrowserThumbnailPath"
+                                         srcset="@($"{ShowcaseStory.BrowserThumbnailPath} 640w, {ShowcaseStory.BrowserCoverPath} 1024w")"
                                          sizes="(max-width: 720px) 88vw, 420px"
                                          alt="Voorblad van @ShowcaseStory.Title"
                                          width="640"
@@ -178,9 +178,9 @@ else
                                    @onclick:preventDefault="true"
                                    aria-label="Luister na @story.Title">
                                     <span class="playlist-showcase-card-cover">
-                                        <img class="playlist-showcase-card-image"
-                                             src="@story.ThumbnailPath"
-                                             srcset="@($"{story.ThumbnailPath} 640w, {story.ImagePath} 1024w")"
+                                        <img referrerpolicy="same-origin" class="playlist-showcase-card-image"
+                                             src="@story.BrowserThumbnailPath"
+                                             srcset="@($"{story.BrowserThumbnailPath} 640w, {story.BrowserCoverPath} 1024w")"
                                              sizes="(max-width: 560px) 88vw, (max-width: 980px) 42vw, (max-width: 1200px) 30vw, 240px"
                                              alt="Voorblad van @story.Title"
                                              width="640"

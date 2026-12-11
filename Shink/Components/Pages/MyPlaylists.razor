@@ -60,7 +60,7 @@
                                         var title = story?.Title ?? slug;
                                         <li @key="slug">
                                             <div class="playlist-selected-story">
-                                                <img src="@(story?.ThumbnailPath ?? "/branding/schink-placeholder.png")" alt="" width="52" height="42" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
+                                                <img referrerpolicy="same-origin" src="@(story?.BrowserThumbnailPath ?? "/branding/schink-placeholder.png")" alt="" width="52" height="42" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
                                                 <span class="playlist-selected-title">
                                                     <span>@title</span>
                                                     @if (story is null)
@@ -88,7 +88,7 @@
                                     {
                                         var selected = SelectedSlugs.Contains(story.Slug, StringComparer.OrdinalIgnoreCase);
                                         <div class="playlist-picker-story" @key="story.Slug">
-                                            <img src="@story.ThumbnailPath" alt="" width="52" height="42" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
+                                            <img referrerpolicy="same-origin" src="@story.BrowserThumbnailPath" alt="" width="52" height="42" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
                                             <span>@story.Title</span>
                                             <button type="button" class="playlist-icon-btn" disabled="@(selected || SelectedSlugs.Count >= 100)" @onclick="() => AddStory(story.Slug)" aria-label="@($"Voeg {story.Title} by")">
                                                 <i class="fa-solid @(selected ? "fa-check" : "fa-plus")" aria-hidden="true"></i>
@@ -130,7 +130,7 @@
                     <div class="playlist-covers" aria-hidden="true">
                         @foreach (var story in stories.Take(3))
                         {
-                            <img src="@story.ThumbnailPath" alt="" width="96" height="73" loading="lazy" decoding="async" @key="story.Slug" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
+                            <img referrerpolicy="same-origin" src="@story.BrowserThumbnailPath" alt="" width="96" height="73" loading="lazy" decoding="async" @key="story.Slug" onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
                         }
                         @if (stories.Count == 0)
                         {
