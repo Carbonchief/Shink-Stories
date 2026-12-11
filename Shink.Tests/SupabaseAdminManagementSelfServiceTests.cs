@@ -1245,12 +1245,14 @@ public partial class SupabaseAdminManagementSelfServiceTests
             string? email,
             string? userAgent,
             string? ipAddress,
+            bool isBrowser,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new AuthSessionIssueResult(false, Guid.Empty, 0, 0));
 
         public Task<AuthSessionValidationState> ValidateSessionAsync(
             string? email,
             Guid sessionId,
+            DateTimeOffset? renewUntilUtc,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(AuthSessionValidationState.Unknown);
 

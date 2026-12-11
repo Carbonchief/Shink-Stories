@@ -23,15 +23,17 @@ public sealed class SupabaseAuthSessionService(
         string? email,
         string? userAgent,
         string? ipAddress,
+        bool isBrowser,
         CancellationToken cancellationToken = default)
     {
+        var sessionLifetimeDays = ResolveSessionLifetimeDays(isBrowser);
         if (string.IsNullOrWhiteSpace(email))
         {
             return new AuthSessionIssueResult(
                 IsSuccess: false,
                 SessionId: Guid.Empty,
                 MaxConcurrentSessions: ResolveDefaultMaxConcurrentSessions(),
-                SessionLifetimeDays: ResolveSessionLifetimeDays(),
+                SessionLifetimeDays: sessionLifetimeDays,
                 ErrorMessage: "Jou sessie kon nie begin nie: e-posadres ontbreek.");
         }
 
@@ -41,7 +43,7 @@ public sealed class SupabaseAuthSessionService(
                 IsSuccess: false,
                 SessionId: Guid.Empty,
                 MaxConcurrentSessions: ResolveDefaultMaxConcurrentSessions(),
-                SessionLifetimeDays: ResolveSessionLifetimeDays(),
+                SessionLifetimeDays: sessionLifetimeDays,
                 ErrorMessage: "Sessiebeheer is nog nie opgestel nie. Stel asseblief Supabase URL op.");
         }
 
@@ -52,14 +54,13 @@ public sealed class SupabaseAuthSessionService(
                 IsSuccess: false,
                 SessionId: Guid.Empty,
                 MaxConcurrentSessions: ResolveDefaultMaxConcurrentSessions(),
-                SessionLifetimeDays: ResolveSessionLifetimeDays(),
+                SessionLifetimeDays: sessionLifetimeDays,
                 ErrorMessage: "Sessiebeheer is nog nie opgestel nie. Stel asseblief Supabase SecretKey op.");
         }
 
         var normalizedEmail = email.Trim().ToLowerInvariant();
         var nowUtc = DateTimeOffset.UtcNow;
         var maxConcurrentSessions = await ResolveConcurrentSessionLimitAsync(normalizedEmail, cancellationToken);
-        var sessionLifetimeDays = ResolveSessionLifetimeDays();
         var sessionId = Guid.NewGuid();
         var expiresAtUtc = nowUtc.AddDays(sessionLifetimeDays);
 
@@ -163,6 +164,7 @@ public sealed class SupabaseAuthSessionService(
     public async Task<AuthSessionValidationState> ValidateSessionAsync(
         string? email,
         Guid sessionId,
+        DateTimeOffset? renewUntilUtc,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(email) || sessionId == Guid.Empty)
@@ -189,11 +191,17 @@ public sealed class SupabaseAuthSessionService(
         var escapedNowUtc = Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"));
         var validationUri = new Uri(
             baseUri,
-            $"rest/v1/auth_sessions?select=session_id&email=eq.{escapedEmail}&session_id=eq.{escapedSessionId}&revoked_at=is.null&expires_at=gt.{escapedNowUtc}&limit=1");
+            $"rest/v1/auth_sessions?select=session_id&email=eq.{escapedEmail}&session_id=eq.{escapedSessionId}&revoked_at=is.null&expires_at=gt.{escapedNowUtc}");
 
         try
         {
-            using var validationRequest = CreateRequest(HttpMethod.Get, validationUri, apiKey);
+            using var validationRequest = CreateRequest(
+                renewUntilUtc.HasValue ? HttpMethod.Patch : HttpMethod.Get, validationUri, apiKey);
+            if (renewUntilUtc is { } expiry)
+            {
+                validationRequest.Headers.TryAddWithoutValidation("Prefer", "return=representation");
+                validationRequest.Content = JsonContent.Create(new { expires_at = expiry.UtcDateTime });
+            }
             using var validationResponse = await _httpClient.SendAsync(validationRequest, cancellationToken);
             if (!validationResponse.IsSuccessStatusCode)
             {
@@ -357,9 +365,9 @@ public sealed class SupabaseAuthSessionService(
         return NormalizeSessionLimit(_authSessionOptions.DefaultMaxConcurrentSessions);
     }
 
-    private int ResolveSessionLifetimeDays()
+    private int ResolveSessionLifetimeDays(bool isBrowser)
     {
-        return Math.Clamp(_authSessionOptions.SessionLifetimeDays, 1, 90);
+        return Math.Clamp(isBrowser ? _authSessionOptions.WebSessionLifetimeDays : _authSessionOptions.SessionLifetimeDays, 1, 90);
     }
 
     private static int NormalizeSessionLimit(int limit)

@@ -6,11 +6,13 @@ public interface IAuthSessionService
         string? email,
         string? userAgent,
         string? ipAddress,
+        bool isBrowser,
         CancellationToken cancellationToken = default);
 
     Task<AuthSessionValidationState> ValidateSessionAsync(
         string? email,
         Guid sessionId,
+        DateTimeOffset? renewUntilUtc,
         CancellationToken cancellationToken = default);
 
     Task RevokeSessionAsync(

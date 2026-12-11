@@ -70,6 +70,7 @@ builder.Services.AddSingleton(postHogSettings);
 var postHogHostUrl = postHogSettings.HostUrl;
 var authSessionBootstrapOptions = builder.Configuration.GetSection(AuthSessionOptions.SectionName).Get<AuthSessionOptions>() ?? new AuthSessionOptions();
 var authSessionLifetimeDays = NormalizeSessionLifetimeDays(authSessionBootstrapOptions.SessionLifetimeDays);
+var webSessionLifetime = TimeSpan.FromDays(NormalizeSessionLifetimeDays(authSessionBootstrapOptions.WebSessionLifetimeDays));
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -112,6 +113,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.ExpireTimeSpan = TimeSpan.FromDays(authSessionLifetimeDays);
         options.Events = new CookieAuthenticationEvents
         {
+            OnCheckSlidingExpiration = context =>
+            {
+                if (IsWebsiteBrowserRequest(context.HttpContext))
+                {
+                    context.ShouldRenew = false;
+                }
+
+                return Task.CompletedTask;
+            },
             OnValidatePrincipal = async context =>
             {
                 if (!(context.Principal?.Identity?.IsAuthenticated ?? false))
@@ -132,11 +142,23 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 }
 
                 var authSessionService = context.HttpContext.RequestServices.GetRequiredService<IAuthSessionService>();
+                var now = DateTimeOffset.UtcNow;
+                // A recently issued cookie needs validation only. Older 14-day tickets upgrade on first use.
+                var renew = IsWebsiteBrowserRequest(context.HttpContext) &&
+                    (context.Properties.IssuedUtc is not { } issued || now - issued >= TimeSpan.FromMinutes(1) ||
+                     context.Properties.ExpiresUtc - context.Properties.IssuedUtc != webSessionLifetime);
                 var validationState = await authSessionService.ValidateSessionAsync(
                     signedInEmail,
                     sessionId,
+                    renew ? now + webSessionLifetime : null,
                     context.HttpContext.RequestAborted);
 
+                if (renew && validationState == AuthSessionValidationState.Active)
+                {
+                    context.Properties.IssuedUtc = now;
+                    context.Properties.ExpiresUtc = now + webSessionLifetime;
+                    context.ShouldRenew = true;
+                }
                 if (validationState == AuthSessionValidationState.Inactive)
                 {
                     context.RejectPrincipal();
@@ -5181,6 +5203,11 @@ static bool IsLikelySameSiteRequest(HttpContext httpContext)
     return string.Equals(refererUri.Host, httpContext.Request.Host.Host, StringComparison.OrdinalIgnoreCase);
 }
 
+static bool IsWebsiteBrowserRequest(HttpContext context) =>
+    !context.Request.Path.StartsWithSegments("/api/mobile") &&
+    (context.Request.Headers.ContainsKey("Sec-Fetch-Mode") ||
+     context.Request.Headers.UserAgent.ToString().StartsWith("Mozilla/", StringComparison.OrdinalIgnoreCase));
+
 static bool IsMobileAppRequest(HttpContext httpContext) =>
     string.Equals(
         httpContext.Request.Headers[MobileAppHeaderName].ToString(),
@@ -7122,6 +7149,7 @@ static async Task<AuthCookieSignInResult> SignInUserAsync(
         email,
         httpContext.Request.Headers.UserAgent.ToString(),
         httpContext.Connection.RemoteIpAddress?.ToString(),
+        IsWebsiteBrowserRequest(httpContext),
         httpContext.RequestAborted);
     if (!sessionIssueResult.IsSuccess || sessionIssueResult.SessionId == Guid.Empty)
     {
