@@ -738,20 +738,7 @@ else
                                     <span class="story-carousel-cover luister-speellyste-cover">
                                         @if (personalSection is not null && playlist.Stories.Count > 1)
                                         {
-                                            <span class="personal-playlist-grid" aria-hidden="true">
-                                                @for (var slot = 0; slot < 4; slot++)
-                                                {
-                                                    <span class="personal-playlist-tile">
-                                                        @if (slot < playlist.Stories.Count)
-                                                        {
-                                                            var cover = playlist.Stories[slot];
-                                                            <img referrerpolicy="same-origin" src="@(string.IsNullOrWhiteSpace(cover.ThumbnailFileName) ? cover.BrowserCoverPath : cover.BrowserThumbnailPath)"
-                                                                 alt="" draggable="false" loading="@(prioritizeCover ? "eager" : "lazy")" decoding="async"
-                                                                 onerror="this.style.visibility='hidden'" />
-                                                        }
-                                                    </span>
-                                                }
-                                            </span>
+                                            <PersonalPlaylistCoverGrid Stories="playlist.Stories" Prioritize="prioritizeCover" />
                                         }
                                         else
                                         {

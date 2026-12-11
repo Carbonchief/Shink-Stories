@@ -51,6 +51,63 @@
     color: #ffffff;
 }
 
+.playlist-header.personal-playlist-header {
+    display: grid;
+    grid-template-columns: clamp(64px, 9vw, 100px) minmax(0, 1fr);
+    gap: clamp(14px, 2vw, 24px);
+    padding: clamp(14px, 2.5vw, 28px);
+    align-items: center;
+    justify-items: stretch;
+    text-align: left;
+    background: #222222;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: none;
+}
+
+.personal-header-art {
+    --playlist-tile-gap: 3px;
+    --playlist-tile-radius: 5px;
+    box-sizing: border-box;
+    aspect-ratio: 1;
+    align-self: center;
+    padding: 4px;
+    border-radius: 10px;
+    background: #383838;
+}
+
+.personal-header-art img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 5px;
+}
+
+.personal-header-title a {
+    display: inline-flex;
+    align-items: center;
+    gap: .5em;
+    color: #d1cdc7;
+    font-weight: 600;
+    font-size: .875rem;
+    text-decoration: none;
+}
+
+.personal-header-title a:hover,
+.personal-header-title a:focus-visible {
+    color: #fff;
+    text-decoration: underline;
+}
+
+.personal-header-title h1 {
+    margin: .3rem 0 0;
+    font-size: clamp(1.5rem, 3.4vw, 2.65rem);
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+}
+
 .playlist-description {
     margin: 0.5rem 0 0;
     max-width: 64ch;

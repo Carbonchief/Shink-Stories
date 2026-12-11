@@ -1,4 +1,10 @@
 dialog {
+    color-scheme: dark;
+    --picker-surface: #222222;
+    --picker-ink: #f7f2ea;
+    --picker-muted: #d1cdc7;
+    --picker-control: #303030;
+    --picker-line: rgba(255, 255, 255, 0.2);
     position: fixed;
     inset: 0;
     margin: auto;
@@ -7,14 +13,14 @@ dialog {
     width: min(26rem, calc(100% - 2rem));
     max-height: min(84dvh, 42rem);
     padding: 0;
-    border: 1px solid var(--line, #d8d6ce);
+    border: 1px solid var(--picker-line);
     border-radius: 20px;
-    background: var(--surface, #fffefa);
-    color: var(--text, #232b2b);
-    box-shadow: 0 20px 70px #0b282944;
+    background: var(--picker-surface);
+    color: var(--picker-ink);
+    box-shadow: 0 20px 70px #0006;
     overflow: auto;
 }
-dialog::backdrop { background: #12272999; }
+dialog::backdrop { background: #0009; }
 /* Keep the header and close button in place while a signed-in listener's choices load. */
 dialog.playlist-picker[open] {
     display: grid;
@@ -27,28 +33,28 @@ dialog.playlist-picker[open] {
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
-header { position: relative; display: flex; align-items: center; gap: .9rem; padding: 1.25rem 3.5rem 1.25rem 1.25rem; background: color-mix(in srgb, var(--surface, #fffefa) 88%, #42bfa7); }
+header { position: relative; display: flex; align-items: center; gap: .9rem; padding: 1.25rem 3.5rem 1.25rem 1.25rem; background: var(--picker-surface); border-bottom: 1px solid var(--picker-line); }
 header img { width: 54px; height: 66px; object-fit: cover; border-radius: 8px; }
 h2 { font-size: 1.25rem; margin: 0; }
 p { margin: 0; }
-header p { margin-top: .25rem; color: var(--muted, #52635f); }
+header p { margin-top: .25rem; color: var(--picker-muted); }
 h2, p, strong { overflow-wrap: anywhere; }
 .dialog-body { padding: 1.25rem; }
 form, .choices { display: grid; gap: .65rem; }
 label, button, .primary { font-weight: 650; }
 input, button, .primary { box-sizing: border-box; min-height: 44px; border-radius: 10px; font: inherit; }
-input { width: 100%; padding: .65rem; border: 1px solid var(--line, #ccd8d4); background: var(--surface, white); color: inherit; }
+input { width: 100%; padding: .65rem; border: 1px solid var(--picker-line); background: var(--picker-control); color: inherit; }
 button, .primary { padding: .55rem .9rem; cursor: pointer; }
-.primary { display: block; text-align: center; background: #176b60; color: white; border: none; text-decoration: none; font-weight: 700; }
+.primary { display: block; text-align: center; background: var(--picker-ink); color: var(--picker-surface); border: none; text-decoration: none; font-weight: 700; }
 p + .primary { margin-top: 1rem; }
-.secondary { border: 1px solid var(--line, #cbd9d3); background: transparent; color: inherit; }
-.new-playlist { width: 100%; font-weight: 650; border-color: #77a99e; }
+.secondary { border: 1px solid var(--picker-line); background: var(--picker-control); color: inherit; }
+.new-playlist { width: 100%; font-weight: 650; border-color: color-mix(in srgb, var(--picker-ink) 40%, transparent); }
 .new-playlist i { margin-right: .35rem; }
 .new-playlist + .choices, p + .new-playlist { margin-top: .8rem; }
-.limit-hint { margin: .25rem 0 .8rem; color: var(--muted, #58605f); }
-.choice { display: flex; align-items: center; justify-content: space-between; gap: .85rem; text-align: left; border: 1px solid var(--line, #cbd9d3); background: transparent; color: inherit; }
-.choice:hover:enabled { background: color-mix(in srgb, var(--surface, white) 89%, #42bfa7); }
-.choice small { display: block; color: var(--muted, #58605f); }
+.limit-hint { margin: .25rem 0 .8rem; color: inherit; }
+.choice { display: flex; align-items: center; justify-content: space-between; gap: .85rem; text-align: left; border: 1px solid var(--picker-line); background: var(--picker-control); color: inherit; }
+.choice:hover:enabled, .secondary:hover:enabled { background: color-mix(in srgb, var(--picker-control) 90%, var(--picker-ink)); }
+.choice small { display: block; color: var(--picker-muted); }
 button:disabled { opacity: .65; cursor: default; }
 .dialog-close {
     position: absolute;
@@ -61,10 +67,10 @@ button:disabled { opacity: .65; cursor: default; }
     padding: 0;
     border: 0;
     background: transparent;
-    color: #bd3039;
+    color: inherit;
     font: 600 1.65rem/1 system-ui, sans-serif;
 }
-.dialog-close:hover:enabled { color: #971e29; }
-:is(button, input, a):focus-visible { outline: 3px solid #40ac99; outline-offset: 2px; }
+.dialog-close:hover:enabled { background: color-mix(in srgb, var(--picker-ink) 10%, transparent); }
+:is(button, input, a):focus-visible { outline: 3px solid var(--picker-ink); outline-offset: 2px; }
 h2:focus, .dialog-close:focus-visible { outline: none; }
 .dialog-close:focus-visible span { text-decoration: underline; text-underline-offset: .15em; }

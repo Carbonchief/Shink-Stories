@@ -94,17 +94,36 @@ else if (CurrentStory is null || AccessibleStories.Count == 0)
 else
 {
     <section class="playlist-page story-player-page @(IsManualFullscreenFocus ? "manual-fullscreen-focus" : null)" style="@BuildPlaylistAccentStyle(CurrentPlaylist)">
-        <header class="playlist-header">
-            @if (IsPersonalPlaylist)
-            {
-                <a href="/my-stories">Terug na my speellyste</a>
-            }
-            <h1>@CurrentPlaylist.Title</h1>
-            @if (!string.IsNullOrWhiteSpace(CurrentPlaylist.Description))
-            {
-                <p class="playlist-description">@CurrentPlaylist.Description</p>
-            }           
-        </header>
+        @if (IsPersonalPlaylist)
+        {
+            <header class="playlist-header personal-playlist-header">
+                <div class="personal-header-art" aria-hidden="true">
+                    @if (CurrentPlaylist.Stories.Count > 1)
+                    {
+                        <PersonalPlaylistCoverGrid Stories="CurrentPlaylist.Stories" Prioritize="true" />
+                    }
+                    else
+                    {
+                        <img referrerpolicy="same-origin" src="@CurrentStory.BrowserCoverPath" alt=""
+                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';" />
+                    }
+                </div>
+                <div class="personal-header-title">
+                    <a href="/my-stories"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Terug na my speellyste</a>
+                    <h1>@CurrentPlaylist.Title</h1>
+                </div>
+            </header>
+        }
+        else
+        {
+            <header class="playlist-header">
+                <h1>@CurrentPlaylist.Title</h1>
+                @if (!string.IsNullOrWhiteSpace(CurrentPlaylist.Description))
+                {
+                    <p class="playlist-description">@CurrentPlaylist.Description</p>
+                }
+            </header>
+        }
 
         <div class="playlist-content-stack">
             <div class="playlist-player-card">

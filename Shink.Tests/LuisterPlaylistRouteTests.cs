@@ -35,6 +35,9 @@ public sealed class LuisterPlaylistRouteTests
         CollectionAssert.AreEqual(new Guid?[] { PlaylistId }, fixture.PlaylistService.RequestedIds);
         Assert.AreEqual(0, fixture.Catalog.PublicPlaylistReads);
         using var document = new HtmlParser().ParseDocument(result.Html);
+        var header = document.QuerySelector("header.personal-playlist-header")!;
+        Assert.AreEqual("/my-stories", header.QuerySelector("a")?.GetAttribute("href"));
+        Assert.HasCount(4, header.QuerySelectorAll(".personal-playlist-tile"));
         Assert.AreEqual("My slaaptyd", document.QuerySelector("h1")?.TextContent);
         Assert.AreEqual("My slaaptyd | Schink Stories", document.Title);
         CollectionAssert.AreEqual(new[] { "beta", "alpha" }, fixture.Audio.SignedSlugs.ToArray());

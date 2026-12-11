@@ -1,0 +1,19 @@
+<span class="personal-playlist-grid" aria-hidden="true">
+    @for (var slot = 0; slot < 4; slot++)
+    {
+        <span class="personal-playlist-tile">
+            @if (slot < Stories.Count)
+            {
+                var cover = Stories[slot];
+                <img referrerpolicy="same-origin" src="@(string.IsNullOrWhiteSpace(cover.ThumbnailFileName) ? cover.BrowserCoverPath : cover.BrowserThumbnailPath)"
+                     alt="" draggable="false" loading="@(Prioritize ? "eager" : "lazy")" decoding="async"
+                     onerror="this.style.visibility='hidden'" />
+            }
+        </span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StoryItem> Stories { get; set; } = [];
+    [Parameter] public bool Prioritize { get; set; }
+}
