@@ -482,7 +482,8 @@ public sealed record AdminSubscriberSubscriptionRecord(
     string? ProviderTransactionId,
     bool HasProviderToken,
     bool IsAdminOverride,
-    bool IsReadOnly);
+    bool IsReadOnly,
+    decimal? BillingAmountZar = null);
 
 public sealed record AdminSubscriberBillingEventRecord(
     DateTimeOffset ReceivedAt,

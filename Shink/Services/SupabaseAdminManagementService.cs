@@ -2787,7 +2787,7 @@ public sealed partial class SupabaseAdminManagementService(
         var uri = new Uri(
             context.BaseUri,
             "rest/v1/subscriptions" +
-            "?select=subscription_id,subscriber_id,tier_code,provider,source_system,status,subscribed_at,next_renewal_at,cancelled_at,provider_payment_id,provider_token,provider_email_token,provider_transaction_id" +
+            "?select=subscription_id,subscriber_id,tier_code,provider,source_system,status,subscribed_at,next_renewal_at,cancelled_at,billing_amount_zar,provider_payment_id,provider_token,provider_email_token,provider_transaction_id" +
             $"&subscriber_id=eq.{escapedSubscriberId}&order=subscribed_at.desc&limit=100");
         return await FetchRowsAsync<SubscriptionRow>(uri, context.ApiKey, cancellationToken);
     }
@@ -2840,7 +2840,7 @@ public sealed partial class SupabaseAdminManagementService(
                 NormalizeOptionalText(row.Provider, 40) ?? "-",
                 NormalizeOptionalText(row.EventType, 80),
                 NormalizeOptionalText(row.EventStatus, 80),
-                NormalizeOptionalText(row.ProviderPaymentId, 160),
+                SubscriberPaymentReference(row.Provider, row.ProviderPaymentId),
                 NormalizeOptionalText(row.ProviderTransactionId, 160)))
             .ToArray();
     }
@@ -6550,6 +6550,12 @@ public sealed partial class SupabaseAdminManagementService(
             DisabledReason: NormalizeOptionalText(row.DisabledReason, 400));
     }
 
+    // Google Play uses the purchase token as the payment ID. Only its order ID is displayable.
+    private static string? SubscriberPaymentReference(string? provider, string? paymentId) =>
+        string.Equals(provider?.Trim(), "google_play", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : NormalizeOptionalText(paymentId, 160);
+
     private static AdminSubscriberSubscriptionRecord MapSubscriberSubscription(
         SubscriptionRow row,
         IReadOnlyDictionary<string, string> tierNames)
@@ -6567,11 +6573,12 @@ public sealed partial class SupabaseAdminManagementService(
             row.SubscribedAt,
             row.NextRenewalAt,
             row.CancelledAt,
-            NormalizeOptionalText(row.ProviderPaymentId, 160),
+            SubscriberPaymentReference(row.Provider, row.ProviderPaymentId),
             NormalizeOptionalText(row.ProviderTransactionId, 160),
             !string.IsNullOrWhiteSpace(row.ProviderToken),
             isAdminOverride,
-            !isAdminOverride);
+            !isAdminOverride,
+            row.BillingAmountZar);
     }
 
     private static int GetSubscriptionPriority(SubscriptionRow subscription, DateTimeOffset nowUtc)

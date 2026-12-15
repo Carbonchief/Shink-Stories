@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shink.Components.Pages;
 using Shink.Services;
 
 namespace Shink.Tests;
@@ -14,6 +16,80 @@ namespace Shink.Tests;
 [TestClass]
 public partial class SupabaseAdminManagementSelfServiceTests
 {
+    [TestMethod]
+    [DataRow("apple", "Afrikaans", "Planwaarde", "App Store", "apple-transaction")]
+    [DataRow("google_play", "English", "Plan value", "Google Play", "GPA.1234")]
+    public async Task SubscriberBillingShowsStorePlanWhenThereAreNoEvents(
+        string provider, string language, string priceLabel, string store, string transaction)
+    {
+        var subscriberId = Guid.NewGuid();
+        var handler = new RecordingHandler(request =>
+        {
+            if (IsSupabaseGet(request, "/rest/v1/admin_users"))
+                return JsonResponse("""[{"email":"admin@example.com"}]""");
+            if (IsSupabaseGet(request, "/rest/v1/subscribers"))
+                return JsonResponse($$"""[{"subscriber_id":"{{subscriberId}}","email":"parent@example.com"}]""");
+            if (IsSupabaseGet(request, "/rest/v1/subscriptions"))
+            {
+                StringAssert.Contains(request.RequestUri!.Query, "billing_amount_zar");
+                return JsonResponse($$"""
+                    [{
+                      "subscription_id": "{{Guid.NewGuid()}}", "subscriber_id": "{{subscriberId}}",
+                      "provider": "{{provider}}", "tier_code": "all_stories_monthly", "status": "active",
+                      "billing_amount_zar": 99, "subscribed_at": "2026-12-15T05:31:23Z",
+                      "next_renewal_at": "2027-01-15T05:31:23Z",
+                      "provider_payment_id": "store-payment-id", "provider_transaction_id": "{{transaction}}"
+                    }]
+                    """);
+            }
+            return JsonResponse("[]");
+        });
+
+        var detail = await CreateService(handler).GetSubscriberDetailAsync("admin@example.com", subscriberId);
+        Assert.IsNotNull(detail);
+        Assert.IsEmpty(detail.BillingEvents);
+        if (provider == "google_play")
+            Assert.IsNull(detail.Subscriptions.Single().ProviderPaymentId);
+
+        var admin = new Admin();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var currentLanguage = typeof(Admin).GetProperty("CurrentLanguage", flags)!;
+        currentLanguage.SetValue(admin, Enum.Parse(currentLanguage.PropertyType, language));
+        var snapshot = typeof(Admin).GetProperty("SubscriberDetail", flags)!;
+        var render = typeof(Admin).GetMethod("RenderSubscriberBilling", flags)!;
+        snapshot.SetValue(admin, detail);
+        var html = render.Invoke(admin, null)!.ToString()!;
+        StringAssert.Contains(html, priceLabel);
+        StringAssert.Contains(html, "R 99");
+        StringAssert.Contains(html, store);
+        StringAssert.Contains(html, transaction);
+        StringAssert.Contains(html, "2026 07:31");
+        StringAssert.Contains(html, "2027 07:31");
+        Assert.DoesNotContain("store-payment-id", html);
+        Assert.DoesNotContain("Geen intekening events", html);
+        Assert.DoesNotContain("No subscription events found", html);
+
+        var subscription = detail.Subscriptions.Single();
+        snapshot.SetValue(admin, detail with
+        {
+            Subscriptions = [subscription with { BillingAmountZar = null, ProviderTransactionId = null }]
+        });
+        var incomplete = render.Invoke(admin, null)!.ToString()!;
+        StringAssert.Contains(incomplete, store);
+        Assert.DoesNotContain("R 0", incomplete);
+        Assert.DoesNotContain("store-payment-id", incomplete);
+
+        snapshot.SetValue(admin, detail with
+        {
+            Subscriptions = [subscription, subscription with { Provider = "paystack", TierName = "Web plan" }],
+            BillingEvents = [new(DateTimeOffset.UtcNow, "paystack", "charge.success", "success", "SUB_1", "txn_1")]
+        });
+        var mixed = render.Invoke(admin, null)!.ToString()!;
+        StringAssert.Contains(mixed, transaction);
+        StringAssert.Contains(mixed, "charge.success");
+        Assert.DoesNotContain("Web plan", mixed);
+    }
+
     [TestMethod]
     public async Task CancelSubscriberPaidSubscriptionAsync_DisablesPaystackAndKeepsAccessUntilNextRenewal()
     {

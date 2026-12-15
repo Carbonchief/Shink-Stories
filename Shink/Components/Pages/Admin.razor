@@ -10827,6 +10827,38 @@
         return new MarkupString(builder.ToString());
     }
 
+    private string FormatStoreDateTime(DateTimeOffset? value) =>
+        value?.ToOffset(TimeSpan.FromHours(2)).ToString("d MMM yyyy HH:mm", GetAdminCulture()) ?? "-";
+
+    private void AppendMobileSubscriptions(StringBuilder builder, IReadOnlyList<AdminSubscriberSubscriptionRecord> subscriptions)
+    {
+        AppendDetailSectionTitle(builder, T("Mobiele intekeninge", "Mobile subscriptions"));
+        AppendDetailTableStart(builder, [
+            T("Verskaffer", "Provider"),
+            T("Plan", "Plan"),
+            T("Planwaarde", "Plan value"),
+            T("Status", "Status"),
+            T("Begin (SAST)", "Started (SAST)"),
+            T("Vervaldatum (SAST)", "Expiry (SAST)"),
+            T("Jongste transaksie", "Latest transaction")
+        ]);
+
+        foreach (var subscription in subscriptions)
+        {
+            AppendDetailRow(
+                builder,
+                BuildRevenueProviderLabel(subscription.Provider),
+                subscription.TierName,
+                subscription.BillingAmountZar is decimal amount ? FormatCurrency(amount) : "-",
+                BuildSubscriptionStatusLabel(subscription),
+                FormatStoreDateTime(subscription.SubscribedAt),
+                FormatStoreDateTime(subscription.NextRenewalAt),
+                subscription.ProviderTransactionId);
+        }
+
+        AppendDetailTableEnd(builder);
+    }
+
     private MarkupString RenderSubscriberBilling()
     {
         if (SubscriberDetail is null)
@@ -10835,13 +10867,19 @@
         }
 
         var builder = new StringBuilder();
-        AppendDetailSectionTitle(builder, T("Intekening events", "Subscription events"));
-        if (SubscriberDetail.BillingEvents.Count == 0)
+        var mobileSubscriptions = SubscriberDetail.Subscriptions
+            .Where(subscription => !subscription.IsAdminOverride &&
+                subscription.Provider.Trim().ToLowerInvariant() is "apple" or "google_play")
+            .ToArray();
+        if (mobileSubscriptions.Length > 0)
         {
-            AppendDetailEmpty(builder, T("Geen intekening events is gevind nie.", "No subscription events found."));
+            AppendMobileSubscriptions(builder, mobileSubscriptions);
         }
-        else
+
+        var eventsTitle = T("Intekening events", "Subscription events");
+        if (SubscriberDetail.BillingEvents.Count > 0)
         {
+            AppendDetailSectionTitle(builder, eventsTitle);
             AppendDetailTableStart(builder, [
                 T("Datum", "Date"),
                 T("Verskaffer", "Provider"),
@@ -10864,6 +10902,11 @@
             }
 
             AppendDetailTableEnd(builder);
+        }
+        else if (mobileSubscriptions.Length == 0)
+        {
+            AppendDetailSectionTitle(builder, eventsTitle);
+            AppendDetailEmpty(builder, T("Geen intekening events is gevind nie.", "No subscription events found."));
         }
 
         AppendDetailSectionTitle(builder, T("Winkel bestellings", "Winkel orders"));
