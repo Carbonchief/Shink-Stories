@@ -154,6 +154,10 @@ public interface IAdminManagementService
         string? adminEmail,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<StoreProductCollection>> GetStoreCollectionsAsync(string? adminEmail, CancellationToken cancellationToken = default);
+    Task<StoreProductCollection?> CreateStoreCollectionAsync(string? adminEmail, string name, CancellationToken cancellationToken = default);
+    Task<bool> ReorderStoreProductsAsync(string? adminEmail, IReadOnlyList<AdminStoreProductRecord> products, CancellationToken cancellationToken = default);
+
     Task<AdminOperationResult> SaveStoreProductAsync(
         string? adminEmail,
         AdminStoreProductSaveRequest request,

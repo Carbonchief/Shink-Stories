@@ -14,11 +14,11 @@
 @inject ILogger<AdminStorePanel> Logger
 
 <section class="admin-section store-admin-section">
-    <div class="admin-section-head">
+    <div class="admin-section-head" hidden="@Ordering">
         <div class="admin-search store-admin-actions">
             <input class="store-admin-search"
-                   type="search"
-                   @bind="ProductSearch"
+                   type="search" disabled="@(PendingOrder is not null)"
+                   @bind="ProductSearch" @bind:after="() => OrderSaved = false"
                    @bind:event="oninput"
                    placeholder="@T("Soek naam of slug", "Search name or slug")" />
 
@@ -26,7 +26,7 @@
                        Variant="Variant.Outlined"
                        Color="Color.Primary"
                        OnClick="BeginCreateProductAsync"
-                       Disabled="@(IsLoading || IsSaving)"
+                       Disabled="@(Ordering || IsLoading || IsSaving)"
                        aria-label='@T("Nuwe produk", "New product")'
                        title='@T("Nuwe produk", "New product")'>
                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
@@ -37,7 +37,7 @@
                        Variant="Variant.Outlined"
                        Color="Color.Primary"
                        OnClick="RefreshProductsAsync"
-                       Disabled="@(IsLoading || IsSaving)"
+                       Disabled="@(Ordering || IsLoading || IsSaving)"
                        aria-label='@T("Herlaai", "Refresh")'
                        title='@T("Herlaai", "Refresh")'>
                 <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
@@ -61,51 +61,71 @@
             <h2>@T("Laai winkel produkte...", "Loading shop products...")</h2>
         </section>
     }
+    else if (Ordering)
+    {
+        <AdminStoreOrderEditor Products="@(PendingOrder ?? Products)" Language="@CurrentLanguageCode" Busy="IsSaving"
+                               Done="() => Ordering = false" Reorder="MoveProductAsync" />
+    }
     else
     {
         <div class="store-admin-layout">
-            <aside class="store-admin-list">
+            <aside class="store-admin-sidebar">
                 <div class="store-admin-list-header">
-                    <span>@FilteredProducts.Count @T("produkte", "products")</span>
+                    <button type="button" class="store-admin-btn store-admin-btn-secondary"
+                            disabled="@(IsSaving || Products.Count < 2)" @onclick="BeginOrderingAsync">
+                        @T("Rangskik produkte", "Reorder products")
+                    </button>
+                    <span role="status">@(PendingOrder is not null ? T("Stoor…", "Saving…")
+                        : OrderSaved ? T("✓ Gestoor", "✓ Saved") : $"{FilteredProducts.Count} {T("produkte", "products")}")</span>
                 </div>
-
-                @if (FilteredProducts.Count == 0)
-                {
-                    <p class="store-admin-empty">@T("Geen produkte pas by jou soektog nie.", "No products match your search.")</p>
-                }
-                else
-                {
-                    @foreach (var product in FilteredProducts)
+                <ol class="store-admin-list" @ref="SidebarList">
+                    @if (FilteredProducts.Count == 0)
                     {
-                        var isSelected = Editor?.StoreProductId == product.StoreProductId;
-                        var productImageUrl = ResolveStoreProductImageUrl(product);
-                        var productImageFallbackUrl = ResolveStoreProductFallbackImageUrl(product.Slug);
-                        <button type="button"
-                                class="store-admin-list-item @(isSelected ? "is-selected" : null)"
-                                disabled="@IsSaving"
-                                @onclick="() => SelectProductAsync(product)">
-                            <img class="store-admin-list-image"
-                                 src="@productImageUrl"
-                                 data-fallback-src="@productImageFallbackUrl"
-                                 alt=""
-                                 loading="eager"
-                                 decoding="async"
-                                 onerror="this.onerror=null;if(!this.dataset.fallbackSrc){this.classList.add('schink-image-placeholder');}this.src=this.dataset.fallbackSrc || '/branding/schink-placeholder.png';" />
-
-                            <span class="store-admin-list-copy">
-                                <span class="store-admin-list-title">@product.Name</span>
-                                <span class="store-admin-list-meta">@product.Slug</span>
-                                <span class="store-admin-list-meta">@T(StoreProductCollections.GetOrDefault(product.CollectionSlug).Name, StoreProductCollections.GetOrDefault(product.CollectionSlug).EnglishName)</span>
-                                <span class="store-admin-list-price">R @product.UnitPriceZar.ToString("0.00", CultureInfo.InvariantCulture)</span>
-                            </span>
-
-                            @if (!product.IsEnabled)
-                            {
-                                <span class="store-admin-list-badge">@T("Af", "Off")</span>
-                            }
-                        </button>
+                        <li class="store-admin-empty">@T("Geen produkte pas by jou soektog nie.", "No products match your search.")</li>
                     }
-                }
+                    else
+                    {
+                        @foreach (var product in FilteredProducts)
+                        {
+                            var isSelected = Editor?.StoreProductId == product.StoreProductId;
+                            var productImageUrl = ResolveStoreProductImageUrl(product);
+                            var productImageFallbackUrl = ResolveStoreProductFallbackImageUrl(product.Slug);
+                            <li @key="product.StoreProductId" data-product-id="@product.StoreProductId">
+                                @if (Products.Count > 1 && string.IsNullOrWhiteSpace(ProductSearch))
+                                {
+                                    <div class="drag-handle" aria-hidden="true" title="@T($"Sleep {product.Name} om te skuif", $"Drag {product.Name} to move")">
+                                        <i class="fa-solid fa-grip-vertical"></i>
+                                    </div>
+                                    <input type="hidden" disabled="@IsSaving" @onchange="e => MoveInSidebar(product.StoreProductId, e.Value?.ToString())" />
+                                }
+                                <button type="button"
+                                        class="store-admin-list-item @(isSelected ? "is-selected" : null)"
+                                        disabled="@IsSaving"
+                                        @onclick="() => SelectProductAsync(product)">
+                                    <img class="store-admin-list-image"
+                                         src="@productImageUrl"
+                                         data-fallback-src="@productImageFallbackUrl"
+                                         alt=""
+                                         loading="eager"
+                                         decoding="async"
+                                         onerror="this.onerror=null;if(!this.dataset.fallbackSrc){this.classList.add('schink-image-placeholder');}this.src=this.dataset.fallbackSrc || '/branding/schink-placeholder.png';" />
+
+                                    <span class="store-admin-list-copy">
+                                        <span class="store-admin-list-title">@product.Name</span>
+                                        <span class="store-admin-list-meta">@product.Slug</span>
+                                        <span class="store-admin-list-meta">@T(CollectionFor(product.CollectionSlug).Name, CollectionFor(product.CollectionSlug).EnglishName)</span>
+                                        <span class="store-admin-list-price">R @product.UnitPriceZar.ToString("0.00", CultureInfo.InvariantCulture)</span>
+                                    </span>
+
+                                    @if (!product.IsEnabled)
+                                    {
+                                        <span class="store-admin-list-badge">@T("Af", "Off")</span>
+                                    }
+                                </button>
+                            </li>
+                        }
+                    }
+                </ol>
             </aside>
 
             <section class="store-admin-editor">
@@ -159,7 +179,7 @@
                     <div class="store-admin-grid">
                         <label class="store-admin-field">
                             <span>@T("Naam", "Name")</span>
-                            <input type="text" maxlength="160" @bind="Editor.Name" />
+                            <input type="text" maxlength="160" @bind="Editor.Name" @bind:after="SuggestSlug" />
                         </label>
 
                         <label class="store-admin-field">
@@ -176,17 +196,30 @@
                             <span id="store-admin-collection-label">@T("Versameling", "Collection")</span>
                             <select @bind="Editor.CollectionSlug" aria-labelledby="store-admin-collection-label" required>
                                 <option value="" disabled>@T("Kies 'n versameling", "Choose a collection")</option>
-                                @foreach (var collection in StoreProductCollections.All)
+                                @foreach (var collection in Collections)
                                 {
                                     <option value="@collection.Slug">@T(collection.Name, collection.EnglishName)</option>
                                 }
+                                <option value="new">+ @T("Nuwe versameling", "New collection")</option>
                             </select>
                         </label>
+                        @if (Editor.CollectionSlug == "new")
+                        {
+                            <div class="store-admin-field">
+                                <label for="collection-name">@T("Versameling se naam", "Collection name")</label>
+                                <input id="collection-name" maxlength="60" @bind="Editor.NewCollectionName" disabled="@IsSaving" />
+                                <button type="button" class="store-admin-btn store-admin-btn-secondary"
+                                        disabled="@IsSaving" @onclick="CreateCollectionAsync">
+                                    @T("Skep en kies", "Create and select")
+                                </button>
+                            </div>
+                        }
 
-                        <label class="store-admin-field">
-                            <span>@T("Sorteer", "Sort order")</span>
-                            <input type="number" min="-500000" max="500000" step="1" @bind="Editor.SortOrder" />
-                        </label>
+                        @if (IsNewProduct)
+                        {
+                            <p>@T("Nuwe produkte kom laaste. Gebruik Rangskik produkte nadat jy gestoor het.",
+                                  "New products appear last. Use Reorder products after saving.")</p>
+                        }
 
                         <label class="store-admin-field store-admin-field-wide">
                             <span>@T("Beskrywing", "Description")</span>
@@ -268,6 +301,107 @@
     [Parameter]
     public string CurrentLanguageCode { get; set; } = "af";
 
+    private bool Ordering;
+    private ElementReference SidebarList;
+    private string? AttachedListId;
+    private IReadOnlyList<AdminStoreProductRecord>? PendingOrder;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsLoading || Ordering || SidebarList.Id == AttachedListId) return;
+        AttachedListId = SidebarList.Id;
+        try
+        {
+            await using var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "/js/store-product-order.js");
+            await module.InvokeVoidAsync("enableDragging", SidebarList);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException ex) { Logger.LogWarning(ex, "Could not enable shop sidebar dragging."); }
+    }
+
+    private bool OrderSaved;
+    private Task MoveInSidebar(Guid source, string? destination) =>
+        !Ordering && string.IsNullOrWhiteSpace(ProductSearch) && Guid.TryParse(destination, out var target)
+            ? MoveProductAsync((source, target)) : Task.CompletedTask;
+
+    private async Task MoveProductAsync((Guid Source, Guid Target) move)
+    {
+        var (source, target) = move;
+        if (IsSaving || IsLoading || source == target) return;
+        var items = Products.ToList();
+        var from = items.FindIndex(p => p.StoreProductId == source);
+        var to = items.FindIndex(p => p.StoreProductId == target);
+        if (from < 0 || to < 0) return;
+        var item = items[from];
+        items.RemoveAt(from);
+        items.Insert(to, item);
+        PendingOrder = items;
+        IsSaving = true;
+        OrderSaved = false;
+        StatusMessage = ErrorMessage = null;
+        try
+        {
+            if (await AdminManagementService.ReorderStoreProductsAsync(SignedInEmail, items))
+            {
+                // Mirror the RPC ranks without replacing the open product editor.
+                Products = items.Select((p, i) => p with { SortOrder = (i + 1) * 10 }).ToArray();
+                OrderSaved = true;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to save shop order.");
+        }
+        finally
+        {
+            PendingOrder = null;
+            IsSaving = false;
+        }
+        ErrorMessage = T("Kon nie die volgorde bevestig nie. Die vorige volgorde word gewys. Herlaai die produkte en probeer weer.",
+                         "Could not confirm the order. Showing the previous order. Refresh the products and try again.");
+    }
+
+    private IReadOnlyList<StoreProductCollection> Collections = StoreProductCollections.All;
+    private StoreProductCollection CollectionFor(string slug) =>
+        Collections.FirstOrDefault(c => c.Slug == slug) ?? StoreProductCollections.GetOrDefault(slug);
+
+    private async Task BeginOrderingAsync()
+    {
+        if (IsSaving || !await ConfirmDiscardChangesAsync()) return;
+        Editor = null;
+        ErrorMessage = StatusMessage = null;
+        ProductSearch = string.Empty;
+        Ordering = true;
+    }
+
+    private async Task CreateCollectionAsync()
+    {
+        if (Editor is null || IsSaving) return;
+        IsSaving = true;
+        ErrorMessage = StatusMessage = null;
+        try
+        {
+            var created = await AdminManagementService.CreateStoreCollectionAsync(SignedInEmail, Editor.NewCollectionName);
+            if (created is not null)
+            {
+                Collections = [.. Collections, created];
+                Editor.CollectionSlug = created.Slug;
+                Editor.NewCollectionName = string.Empty;
+                StatusMessage = T("Versameling geskep. Stoor die produk om dit by te voeg.",
+                                  "Collection created. Save the product to add it.");
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to create shop collection.");
+        }
+        finally { IsSaving = false; }
+        ErrorMessage = T("Kon nie die versameling skep nie. Gebruik ’n unieke naam met letters of syfers.",
+                         "Could not create the collection. Use a unique name with letters or numbers.");
+    }
+
     private bool IsLoading { get; set; } = true;
     private bool IsSaving { get; set; }
     private string ProductSearch { get; set; } = string.Empty;
@@ -297,7 +431,7 @@
 
     private IReadOnlyList<AdminStoreProductRecord> FilteredProducts =>
         string.IsNullOrWhiteSpace(ProductSearch)
-            ? Products
+            ? PendingOrder ?? Products
             : Products
                 .Where(product =>
                     product.Name.Contains(ProductSearch, StringComparison.OrdinalIgnoreCase) ||
@@ -311,6 +445,7 @@
 
     private async Task ReloadAsync()
     {
+        OrderSaved = false;
         IsLoading = true;
         ErrorMessage = null;
         StatusMessage = null;
@@ -321,6 +456,7 @@
             SignedInEmail = authState.User.FindFirst(ClaimTypes.Email)?.Value
                             ?? authState.User.Identity?.Name;
 
+            Collections = await AdminManagementService.GetStoreCollectionsAsync(SignedInEmail);
             Products = await AdminManagementService.GetStoreProductsAsync(SignedInEmail);
 
             if (Editor?.StoreProductId is Guid currentId && currentId != Guid.Empty)
@@ -369,6 +505,15 @@
         await ReloadAsync();
     }
 
+    private void SuggestSlug()
+    {
+        if (Editor is null || !IsNewProduct ||
+            (Editor.Slug.Length > 0 && Editor.Slug != Editor.SuggestedSlug)) return;
+        Editor.Slug = Editor.SuggestedSlug = StoreSlug.Suggest(Editor.Name, Products.Select(p => p.Slug));
+    }
+
+    private int NextSortOrder => Math.Min(500_000, Products.Select(p => p.SortOrder).DefaultIfEmpty(0).Max() + 10);
+
     private async Task BeginCreateProductAsync()
     {
         if (IsLoading || IsSaving || !await ConfirmDiscardChangesAsync())
@@ -379,6 +524,7 @@
         ErrorMessage = null;
         StatusMessage = null;
         Editor = StoreProductEditorModel.CreateEmpty();
+        Editor.SortOrder = NextSortOrder;
         EditorStateSignature = BuildEditorStateSignature(Editor);
     }
 
@@ -466,7 +612,7 @@
         {
             return;
         }
-        if (StoreProductCollections.Find(Editor.CollectionSlug) is null)
+        if (!Collections.Any(c => c.Slug == Editor.CollectionSlug))
         {
             ErrorMessage = T("Kies 'n geldige produkversameling.", "Choose a valid product collection.");
             return;
@@ -507,7 +653,7 @@
                 AltText: Editor.AltText,
                 ThemeClass: Editor.ThemeClass,
                 UnitPriceZar: Editor.UnitPriceZar,
-                SortOrder: Editor.SortOrder,
+                SortOrder: IsNewProduct ? NextSortOrder : Editor.SortOrder,
                 IsEnabled: Editor.IsEnabled,
                 WaivesDeliveryFee: Editor.WaivesDeliveryFee,
                 CollectionSlug: Editor.CollectionSlug);
@@ -655,6 +801,7 @@
             editor.IsEnabled,
             editor.WaivesDeliveryFee,
             editor.CollectionSlug,
+            editor.NewCollectionName,
             HasNewImage = editor.ImageFile is not null
         });
 
@@ -888,6 +1035,7 @@
     private sealed class StoreProductEditorModel
     {
         public Guid? StoreProductId { get; set; }
+        public string SuggestedSlug { get; set; } = string.Empty;
         public string Slug { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
@@ -898,6 +1046,7 @@
         public int SortOrder { get; set; } = 100;
         public bool IsEnabled { get; set; } = true;
         public bool WaivesDeliveryFee { get; set; }
+        public string NewCollectionName { get; set; } = string.Empty;
         public string CollectionSlug { get; set; } = string.Empty;
         public IBrowserFile? ImageFile { get; set; }
         public string? ImageFileName { get; set; }
@@ -906,7 +1055,7 @@
         public static StoreProductEditorModel CreateEmpty() =>
             new()
             {
-                Slug = "nuwe-produk",
+                Slug = string.Empty,
                 Name = string.Empty,
                 Description = string.Empty,
                 ImagePath = string.Empty,
@@ -932,7 +1081,7 @@
                 SortOrder = record.SortOrder,
                 IsEnabled = record.IsEnabled,
                 WaivesDeliveryFee = record.WaivesDeliveryFee,
-                CollectionSlug = StoreProductCollections.GetOrDefault(record.CollectionSlug).Slug,
+                CollectionSlug = record.CollectionSlug,
                 ImagePreviewPath = record.ImagePath
             };
     }

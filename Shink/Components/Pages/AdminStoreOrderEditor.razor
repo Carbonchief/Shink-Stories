@@ -1,0 +1,61 @@
+@inject IJSRuntime JS
+
+<div class="order-actions">
+    <strong>@T("Rangskik produkte", "Reorder products")</strong>
+    <span role="status">@T(Busy ? "Stoor…" : "Stoor outomaties", Busy ? "Saving…" : "Auto-save on")</span>
+    <button type="button" disabled="@Busy" @onclick="Done">@T("Klaar", "Done")</button>
+</div>
+<p>@T("Sleep ’n produk aan die stippels, kies ’n posisie of gebruik die pyltjies. Net aktiewe produkte verskyn in die winkel.",
+      "Drag a product by the dots, choose a position or use the arrows. Only active products appear in the shop.")</p>
+<ol @ref="ListElement">
+    @for (var i = 0; i < Products.Count; i++)
+    {
+        var index = i;
+        var item = Products[index];
+        <li @key="item.StoreProductId">
+            <div class="drag-handle" title="@T($"Sleep {item.Name} om te skuif", $"Drag {item.Name} to move")" aria-hidden="true">
+                <i class="fa-solid fa-grip-vertical"></i>
+            </div>
+            <select aria-label="@T($"Posisie van {item.Name}", $"Position of {item.Name}")" disabled="@Busy"
+                    value="@(index + 1)" @onchange="e => Move(index, int.Parse(e.Value!.ToString()!) - 1)">
+                @for (var position = 1; position <= Products.Count; position++)
+                {
+                    <option value="@position">@position</option>
+                }
+            </select>
+            <span>@item.Name @if (!item.IsEnabled) { <small>@T("(Af)", "(Off)")</small> }</span>
+            <button type="button" disabled="@(Busy || index == 0)" @onclick="() => Move(index, index - 1)"
+                    aria-label="@T($"Skuif {item.Name} op", $"Move {item.Name} up")">↑</button>
+            <button type="button" disabled="@(Busy || index == Products.Count - 1)" @onclick="() => Move(index, index + 1)"
+                    aria-label="@T($"Skuif {item.Name} af", $"Move {item.Name} down")">↓</button>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AdminStoreProductRecord> Products { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string Language { get; set; } = "af";
+    [Parameter] public EventCallback Done { get; set; }
+    [Parameter] public EventCallback<(Guid Source, Guid Target)> Reorder { get; set; }
+
+    private ElementReference ListElement;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/store-product-order.js");
+            await module.InvokeVoidAsync("enableDragging", ListElement);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { /* The position and arrow controls still work without dragging. */ }
+    }
+
+    private string T(string af, string en) => Language.Equals("en", StringComparison.OrdinalIgnoreCase) ? en : af;
+
+    private Task Move(int from, int to) =>
+        Busy || from == to || to < 0 || to >= Products.Count
+            ? Task.CompletedTask
+            : Reorder.InvokeAsync((Products[from].StoreProductId, Products[to].StoreProductId));
+}

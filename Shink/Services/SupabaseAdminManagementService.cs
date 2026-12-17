@@ -2278,7 +2278,8 @@ public sealed partial class SupabaseAdminManagementService(
                     IsEnabled: row.IsEnabled,
                     WaivesDeliveryFee: row.WaivesDeliveryFee,
                     UpdatedAt: row.UpdatedAt,
-                    CollectionSlug: StoreProductCollections.GetOrDefault(row.CollectionSlug).Slug);
+                    CollectionSlug: StoreProductCollections.IsCustom(row.CollectionSlug)
+                        ? row.CollectionSlug! : StoreProductCollections.GetOrDefault(row.CollectionSlug).Slug);
             })
             .Where(record => !string.IsNullOrWhiteSpace(record.ImagePath))
             .OrderBy(row => row.SortOrder)
@@ -2313,7 +2314,7 @@ public sealed partial class SupabaseAdminManagementService(
         }
 
         var collection = StoreProductCollections.Find(request.CollectionSlug);
-        if (collection is null)
+        if (collection is null && !StoreProductCollections.IsCustom(request.CollectionSlug))
             return new AdminOperationResult(false, "Kies 'n geldige produkversameling.");
 
         var isNewProduct = request.StoreProductId is null || request.StoreProductId == Guid.Empty;
@@ -2348,10 +2349,9 @@ public sealed partial class SupabaseAdminManagementService(
             ["alt_text"] = NormalizeOptionalText(request.AltText, 220) ?? $"{normalizedName} produk",
             ["theme_class"] = NormalizeOptionalText(request.ThemeClass, 80),
             ["unit_price_zar"] = normalizedPrice,
-            ["sort_order"] = Math.Clamp(request.SortOrder, -500_000, 500_000),
             ["is_enabled"] = request.IsEnabled,
             ["waives_delivery_fee"] = request.WaivesDeliveryFee,
-            ["collection_slug"] = collection.Slug
+            ["collection_slug"] = collection?.Slug ?? request.CollectionSlug
         };
 
         if (!string.IsNullOrWhiteSpace(normalizedImagePath))
@@ -2361,6 +2361,7 @@ public sealed partial class SupabaseAdminManagementService(
 
         if (isNewProduct)
         {
+            payload["sort_order"] = Math.Clamp(request.SortOrder, -500_000, 500_000);
             var createUri = new Uri(baseUri, "rest/v1/store_products");
             using var createRequest = CreateJsonRequest(HttpMethod.Post, createUri, apiKey, new[] { payload }, "return=representation");
             using var createResponse = await _httpClient.SendAsync(createRequest, cancellationToken);

@@ -12,6 +12,7 @@ namespace Shink.Tests;
 public partial class SupabaseAdminManagementSelfServiceTests
 {
     [TestMethod]
+    [DataRow("custom-speelgoed", true)]
     [DataRow("kinderboeke", false)]
     [DataRow("storietjommies", false)]
     [DataRow("pakkette", false)]
@@ -31,6 +32,12 @@ public partial class SupabaseAdminManagementSelfServiceTests
                 if (request.Method == HttpMethod.Get)
                 {
                     StringAssert.Contains(Uri.UnescapeDataString(request.RequestUri.Query), "collection_slug");
+                    if (collection == "custom-speelgoed" && request.RequestUri.Query.Contains("store_collections"))
+                    {
+                        var joined = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(saved.GetRawText())!;
+                        joined["store_collections"] = JsonSerializer.SerializeToElement(new { name = "Speelgoed" });
+                        return JsonResponse(JsonSerializer.Serialize(new[] { joined }));
+                    }
                     return JsonResponse("[" + saved.GetRawText() + "]");
                 }
                 Assert.AreEqual(update ? "PATCH" : "POST", request.Method.Method);
@@ -60,7 +67,7 @@ public partial class SupabaseAdminManagementSelfServiceTests
         var products = await catalogue.GetEnabledProductsAsync();
         Assert.AreEqual(1, products.Count);
         Assert.AreEqual(records[0].CollectionSlug, products[0].CollectionSlug);
-        Assert.AreEqual(StoreProductCollections.Find(collection)!.Name, products[0].CollectionName);
+        Assert.AreEqual(collection == "custom-speelgoed" ? "Speelgoed" : StoreProductCollections.Find(collection)!.Name, products[0].CollectionName);
     }
 
     [TestMethod]
@@ -98,6 +105,55 @@ public partial class SupabaseAdminManagementSelfServiceTests
     {
         Assert.AreEqual("storietjommies", StoreProductCollections.GetOrDefault(collection).Slug);
         Assert.AreEqual("StorieTjommies", StoreProductCollections.GetOrDefault(collection).Name);
+    }
+
+    [TestMethod]
+    public void StoreCollections_SuggestUniqueSlugAndKeepDisplayName()
+    {
+        Assert.AreEqual("berenspel-3", StoreSlug.Suggest(" Bêrenspel! ", ["berenspel", "berenspel-2"]));
+        Assert.AreEqual("Bêre & speel", StoreProductCollections.Create("  Bêre  & speel ")?.Name);
+        Assert.IsNull(StoreProductCollections.Create(" PAKKETTE "));
+        Assert.IsNull(StoreProductCollections.Create("!!!"));
+    }
+
+    [TestMethod]
+    public async Task StoreCollections_CreateReloadAndSaveOrder()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var calls = 0;
+        var admin = CreateService(new RecordingHandler(request =>
+        {
+            if (IsSupabaseGet(request, "/rest/v1/admin_users"))
+                return JsonResponse("""[{"email":"admin@example.com"}]""");
+            if (IsSupabaseGet(request, "/rest/v1/store_collections"))
+                return JsonResponse("""[{"slug":"custom-speelgoed","name":"Speelgoed"}]""");
+            using var json = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var body = json.RootElement;
+            Assert.AreEqual(HttpMethod.Post, request.Method);
+            if (++calls == 1)
+            {
+                Assert.AreEqual("/rest/v1/store_collections", request.RequestUri!.AbsolutePath);
+                Assert.AreEqual("custom-speelgoed", body.GetProperty("slug").GetString());
+                Assert.AreEqual("Speelgoed", body.GetProperty("name").GetString());
+            }
+            else
+            {
+                Assert.AreEqual("/rest/v1/rpc/reorder_store_products", request.RequestUri!.AbsolutePath);
+                Assert.AreEqual(second, body.GetProperty("product_ids")[0].GetGuid());
+                Assert.AreEqual(first, body.GetProperty("product_ids")[1].GetGuid());
+                Assert.AreEqual(40, body.GetProperty("expected_orders")[0].GetInt32());
+            }
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }));
+        const string email = "admin@example.com";
+        var created = await admin.CreateStoreCollectionAsync(email, "Speelgoed");
+        Assert.IsNotNull(created);
+        Assert.IsTrue((await admin.GetStoreCollectionsAsync(email)).Contains(created));
+        var item = new AdminStoreProductRecord(first, "a", "A", null, "a.png", "A", null, 1, 10, true, false, null);
+        Assert.IsFalse(await admin.ReorderStoreProductsAsync(email, [item, item]));
+        Assert.IsTrue(await admin.ReorderStoreProductsAsync(email, [item with { StoreProductId = second, SortOrder = 40 }, item]));
+        Assert.AreEqual(2, calls);
     }
 
     private static AdminStoreProductSaveRequest CollectionRequest(Guid? id, string collection) =>

@@ -1,0 +1,43 @@
+.order-actions, li {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+}
+.order-actions { flex-wrap: wrap; }
+strong, span { flex: 1; overflow-wrap: anywhere; }
+ol { padding: 0; margin: 0; max-height: 60vh; overflow: auto; }
+li { border-bottom: 1px solid var(--admin-border); padding: .4rem 0; }
+button, select {
+    min-width: 44px;
+    min-height: 44px;
+    padding: .4rem;
+    border: 1px solid var(--admin-input-border);
+    border-radius: 10px;
+    background: var(--admin-input-bg);
+    color: var(--admin-text);
+    cursor: pointer;
+}
+button:disabled { opacity: .45; cursor: default; }
+.order-actions span { flex: none; color: var(--admin-muted); font-size: .9rem; }
+li button { font-size: 1.3rem; }
+.drag-handle {
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    height: 44px;
+    font-size: 1.25rem;
+    color: var(--admin-muted);
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+    border-radius: 8px;
+}
+.drag-handle:hover, .dragging { background: var(--admin-selected-row); }
+.dragging .drag-handle { cursor: grabbing; color: #8dc66f; }
+li:has(select:disabled) .drag-handle { opacity: .45; cursor: default; }
+.drop-before { box-shadow: inset 0 3px #8dc66f; }
+.drop-after { box-shadow: inset 0 -3px #8dc66f; }
+@media (max-width: 520px) {
+    li { gap: .25rem; }
+    .drag-handle { flex-basis: 32px; }
+}

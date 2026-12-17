@@ -102,7 +102,7 @@ public sealed class SupabaseStoreProductCatalogService(
         var requestUri = new Uri(
             baseUri,
             "rest/v1/store_products" +
-            "?select=store_product_id,slug,name,description,image_path,alt_text,theme_class,unit_price_zar,sort_order,is_enabled,waives_delivery_fee,collection_slug,updated_at" +
+            "?select=store_product_id,slug,name,description,image_path,alt_text,theme_class,unit_price_zar,sort_order,is_enabled,waives_delivery_fee,collection_slug,store_collections(name),updated_at" +
             "&order=sort_order.asc" +
             "&order=name.asc" +
             "&limit=500");
@@ -207,7 +207,11 @@ public sealed class SupabaseStoreProductCatalogService(
             SortOrder: normalizedSortOrder,
             IsEnabled: row.IsEnabled,
             WaivesDeliveryFee: row.WaivesDeliveryFee,
-            CollectionSlug: StoreProductCollections.GetOrDefault(row.CollectionSlug).Slug);
+            CollectionSlug: StoreProductCollections.IsCustom(row.CollectionSlug) && row.Collection is not null
+                ? row.CollectionSlug! : StoreProductCollections.GetOrDefault(row.CollectionSlug).Slug)
+        {
+            CustomCollectionName = row.Collection?.Name
+        };
     }
 
     private static string? NormalizeOptionalText(string? value, int maxLength)
@@ -293,6 +297,11 @@ public sealed class SupabaseStoreProductCatalogService(
 
     private sealed class StoreProductRow
     {
+        public sealed record CollectionRow([property: JsonPropertyName("name")] string Name);
+
+        [JsonPropertyName("store_collections")]
+        public CollectionRow? Collection { get; set; }
+
         [JsonPropertyName("collection_slug")]
         public string? CollectionSlug { get; set; }
 

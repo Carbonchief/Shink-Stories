@@ -513,6 +513,7 @@ body.winkel-quick-view-open {
     font-size: 0.82rem;
     font-weight: 650;
 }
+.winkel-collection-option span { overflow-wrap: anywhere; }
 .winkel-collection-option small {
     min-width: 1.5rem;
     padding: 0.1rem 0.4rem;

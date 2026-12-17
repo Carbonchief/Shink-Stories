@@ -32,7 +32,11 @@
                     <fieldset class="winkel-filter-group">
                         <legend>Versameling</legend>
                         <label class="winkel-collection-option"><input type="radio" name="winkel-collection" value="" data-store-collection checked /><span>Alle produkte</span><small>@Products.Count</small></label>
-                        @foreach (var collection in StoreProductCollections.All)
+                        @foreach (var collection in StoreProductCollections.All.Concat(Products
+                            .Where(p => StoreProductCollections.IsCustom(p.CollectionSlug))
+                            .DistinctBy(p => p.CollectionSlug)
+                            .Select(p => new StoreProductCollection(p.CollectionSlug, p.CollectionName, p.CollectionName))
+                            .OrderBy(c => c.Name)))
                         {
                             var count = Products.Count(product => product.CollectionSlug == collection.Slug);
                             <label class="winkel-collection-option"><input type="radio" name="winkel-collection" value="@collection.Slug" data-store-collection /><span>@collection.Name</span><small>@count</small></label>
