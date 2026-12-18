@@ -117,7 +117,13 @@ public sealed class SessionState
         Update(Current with { FavoriteStorySlugs = favoriteSlugs });
     }
 
-    public async Task HydrateSensitiveCacheAsync()
+    // Shell and the feed can start in either order on the UI thread.
+    private Task? _initialHydration;
+
+    public async Task HydrateSensitiveCacheAsync() =>
+        await (_initialHydration ??= RestoreSensitiveSessionAsync());
+
+    private async Task RestoreSensitiveSessionAsync()
     {
         var startingVersion = Volatile.Read(ref _updateVersion);
         var sensitiveSession = await LoadSensitiveCachedSessionAsync();
@@ -615,9 +621,17 @@ public sealed class MobileApiClient
             _memoryLuisterCache = cacheEntry;
             return cacheEntry.Response;
         }
-        catch
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (JsonException)
         {
             TryDeleteFile(cachePath);
+            return null;
+        }
+        catch (IOException)
+        {
             return null;
         }
     }

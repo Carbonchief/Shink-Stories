@@ -32,11 +32,17 @@ public sealed class MobileAppLifecycleService
         var imageCacheQuiescence = _apiClient.SuspendImageCacheActivity();
 #if IOS
         BeginIosImageCacheQuiescence(imageCacheQuiescence);
+        Platforms.iOS.IpadStoryImageSourceService.ClearDecodedImages();
 #endif
         Preferences.Default.Set(LastStoppedUtcPreferenceKey, DateTimeOffset.UtcNow.ToString("O"));
         _analytics.TrackLifecycle("stopped");
         _analytics.Flush();
         Stopping?.Invoke(this, EventArgs.Empty);
+#if ANDROID
+        // Window.Stopped runs on the UI thread. Release unused bitmaps, leaving
+        // active views, disk entries and background audio intact.
+        Bumptech.Glide.Glide.Get(Android.App.Application.Context).ClearMemory();
+#endif
     }
 
     public void OnResumed()

@@ -159,6 +159,31 @@ public sealed record MobileLuisterSection(
     MobilePlaylist? Playlist,
     IReadOnlyList<MobilePlaylist> Playlists)
 {
+    // Record equality compares lists by reference. Compare their ordered contents
+    // too, so a refreshed lock, favourite or cover always invalidates the row.
+    public static bool SameFeed(IReadOnlyList<MobileLuisterSection> previous, IReadOnlyList<MobileLuisterSection> current)
+    {
+        if (previous.Count != current.Count) return false;
+        for (var i = 0; i < previous.Count; i++)
+        {
+            var left = previous[i];
+            var right = current[i];
+            if (left.Kind != right.Kind || left.Title != right.Title || left.SortOrder != right.SortOrder ||
+                !SamePlaylist(left.Playlist, right.Playlist) || left.Playlists.Count != right.Playlists.Count)
+                return false;
+
+            for (var j = 0; j < left.Playlists.Count; j++)
+                if (!SamePlaylist(left.Playlists[j], right.Playlists[j])) return false;
+        }
+        return true;
+
+        static bool SamePlaylist(MobilePlaylist? left, MobilePlaylist? right) =>
+            left is null || right is null ? left == right :
+            left with { Stories = right.Stories, CoverUrls = right.CoverUrls } == right &&
+            left.Stories.SequenceEqual(right.Stories) &&
+            (left.CoverUrls ?? []).SequenceEqual(right.CoverUrls ?? []);
+    }
+
     // Personal cards open fresh playlist detail by ID. Track only what the carousel displays.
     public static bool SamePersonalCards(MobileLuisterSection? first, MobileLuisterSection? second) =>
         first is null || second is null ? first == second :

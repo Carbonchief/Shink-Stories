@@ -14,11 +14,7 @@ internal sealed class IpadStoryImageSource : ImageSource, IFileImageSource
     public bool AspectFill { get; init; }
 }
 
-/// <summary>
-/// Reuses prepared pixels across recycled feed cells. Cache misses complete
-/// during binding so asynchronously arriving images cannot force another
-/// layout of the nested carousels in the middle of a scrolling frame.
-/// </summary>
+/// <summary>Decode scrolling artwork at display size on both iPhone and iPad.</summary>
 internal sealed class IpadStoryImageSourceService : ImageSourceService,
     IImageSourceService<IpadStoryImageSource>
 {
@@ -31,30 +27,60 @@ internal sealed class IpadStoryImageSourceService : ImageSourceService,
         CountLimit = 64
     };
 
-    public override Task<IImageSourceServiceResult<UIImage>?> GetImageAsync(
+    private static readonly SemaphoreSlim DecodeSlots = new(2, 2);
+    private static int _cacheGeneration;
+
+    // A decode queued before backgrounding must not refill the cleared cache.
+    internal static void ClearDecodedImages()
+    {
+        lock (DecodedImages)
+        {
+            _cacheGeneration++;
+            DecodedImages.RemoveAllObjects();
+        }
+    }
+
+    public override async Task<IImageSourceServiceResult<UIImage>?> GetImageAsync(
         IImageSource imageSource,
         float scale = 1,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(Load(imageSource, scale, cancellationToken));
-
-    private static IImageSourceServiceResult<UIImage>? Load(
-        IImageSource imageSource, float scale, CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         if (imageSource is not IpadStoryImageSource source || string.IsNullOrEmpty(source.File))
         {
             return null;
         }
 
+        var generation = Volatile.Read(ref _cacheGeneration);
+        await DecodeSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => Load(source, scale, generation, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            DecodeSlots.Release();
+        }
+    }
+
+    private static IImageSourceServiceResult<UIImage>? Load(
+        IpadStoryImageSource source, float scale, int generation, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
+            using var pool = new NSAutoreleasePool();
             using var cacheKey = new NSString($"{source.File}|{source.PixelWidth}|{source.PixelHeight}|{source.AspectFill}|{System.IO.File.GetLastWriteTimeUtc(source.File).Ticks}");
-            if (TryGetDecoded(cacheKey, scale) is { } cached)
+            // Serialize wrapper creation with insertion and disposal. ImageIO
+            // decoding itself remains parallel and outside this short lock.
+            lock (DecodedImages)
             {
-                return cached;
+                if (TryGetDecoded(cacheKey, scale) is { } cached)
+                {
+                    return cached;
+                }
             }
 
-            using var pool = new NSAutoreleasePool();
             using var url = NSUrl.FromFilename(source.File);
             using var encoded = CGImageSource.FromUrl(url);
             var properties = encoded?.GetProperties(0, new CGImageOptions { ShouldCache = false });
@@ -78,8 +104,14 @@ internal sealed class IpadStoryImageSourceService : ImageSourceService,
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            using var cachedImage = UIImage.FromImage(decoded);
-            DecodedImages.SetCost(cachedImage, cacheKey, (nuint)(decoded.BytesPerRow * decoded.Height));
+            lock (DecodedImages)
+            {
+                if (generation == _cacheGeneration)
+                {
+                    using var cachedImage = UIImage.FromImage(decoded);
+                    DecodedImages.SetCost(cachedImage, cacheKey, (nuint)(decoded.BytesPerRow * decoded.Height));
+                }
+            }
             var displayImage = UIImage.FromImage(decoded, scale, UIImageOrientation.Up);
             return new ImageSourceServiceResult(displayImage, displayImage.Dispose);
         }

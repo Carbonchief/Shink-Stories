@@ -8,6 +8,39 @@ public sealed class MobilePerformanceReliabilitySourceTests
     private static readonly string RepoRoot = FindRepoRoot();
 
     [TestMethod]
+    public void MobileLuisterRestoresAccountBeforeReadingCachedStories()
+    {
+        var page = File.ReadAllText(Path.Combine(RepoRoot, "Shink.Mobile", "Pages", "LuisterPage.cs"));
+        var start = page.IndexOf("private async Task<bool> TryRenderCachedLuisterAsync", StringComparison.Ordinal);
+        var restore = page.IndexOf("await _sessionState.HydrateSensitiveCacheAsync()", start, StringComparison.Ordinal);
+        var snapshot = page.IndexOf("var requestedSession = _sessionState.Current", start, StringComparison.Ordinal);
+        var read = page.IndexOf("await _apiClient.GetCachedLuisterAsync", start, StringComparison.Ordinal);
+        var validate = page.IndexOf("MobileStoryAccessRefresh.HasSameAccess", start, StringComparison.Ordinal);
+        var apply = page.IndexOf("ApplyLuisterResponse(cachedResponse)", start, StringComparison.Ordinal);
+        Assert.IsTrue(start < restore && restore < snapshot && snapshot < read && read < validate && validate < apply);
+        StringAssert.Contains(page[restore..snapshot], "string.IsNullOrWhiteSpace(_sessionState.Current.Email)");
+        StringAssert.Contains(page, "UsesCollectionViewFeed && renderedCachedData && IsFeedSessionEquivalent");
+        StringAssert.Contains(page, "MobileLuisterSection.SameFeed(previousSections, _sections)");
+    }
+
+    [TestMethod]
+    public void MobileBackgroundCleanupOnlyClearsReusableImageMemory()
+    {
+        var lifecycle = File.ReadAllText(Path.Combine(RepoRoot, "Shink.Mobile", "Services", "MobileAppLifecycleService.cs"));
+        var stopped = lifecycle[lifecycle.IndexOf("public void OnStopped()", StringComparison.Ordinal)..
+            lifecycle.IndexOf("public void OnResumed()", StringComparison.Ordinal)];
+        StringAssert.Contains(stopped, "SuspendImageCacheActivity()");
+        StringAssert.Contains(stopped, "Bumptech.Glide.Glide.Get(Android.App.Application.Context).ClearMemory()");
+        StringAssert.Contains(stopped, "BeginIosImageCacheQuiescence(imageCacheQuiescence)");
+        StringAssert.Contains(stopped, "Platforms.iOS.IpadStoryImageSourceService.ClearDecodedImages()");
+        var artwork = File.ReadAllText(Path.Combine(RepoRoot, "Shink.Mobile", "Platforms", "iOS", "IpadStoryImageSource.cs"));
+        StringAssert.Contains(artwork, "DecodedImages.RemoveAllObjects();");
+        StringAssert.Contains(artwork, "if (generation == _cacheGeneration)");
+        Assert.IsFalse(stopped.Contains("DeviceIdiom.Tablet", StringComparison.Ordinal));
+        Assert.IsFalse(stopped.Contains("ClearDiskCache", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void MobileGetRequestsRetryTransientFailuresOnly()
     {
         var source = File.ReadAllText(Path.Combine(

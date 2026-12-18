@@ -189,6 +189,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 VerticalScrollBarVisibility = ScrollBarVisibility.Never
             };
             _feedView.Scrolled += OnFeedViewScrolled;
+#if IOS
+            _feedView.Loaded += OnFeedFirstLoaded;
+#endif
         }
         else
         {
@@ -480,7 +483,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         _pageActivityCancellation = new CancellationTokenSource();
         SubscribePageEvents();
         _ = RefreshDownloadedStoryKeysAsync(_pageActivityCancellation.Token);
-        StartKaraktersDestinationWarmup(_pageActivityCancellation.Token);
+        if (!IsIOS) StartKaraktersDestinationWarmup(_pageActivityCancellation.Token);
         if (!_hasLoaded)
         {
             await LoadAsync();
@@ -497,6 +500,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             return;
         }
 
+        if (IsIOS) StartKaraktersDestinationWarmup(_pageActivityCancellation.Token);
         StartNotificationRefreshTimer();
         StartOortjiesPeekMascot();
     }
@@ -538,6 +542,22 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
     private void OnLuisterWindowResumed(object? sender, EventArgs args) => BeginLuisterVisit();
 
+#if ANDROID
+    internal const int AndroidFeedCacheSize = 8;
+
+    private void OnLuisterWindowStopped(object? sender, EventArgs args)
+    {
+        if (_feedView?.Handler?.PlatformView is not AndroidX.RecyclerView.Widget.RecyclerView feed ||
+            feed.IsComputingLayout) return;
+
+        // Evict detached rows (including nested carousels) only while hidden.
+        // Keep the attached viewport and normal fling cache on return.
+        feed.SetItemViewCacheSize(0);
+        feed.GetRecycledViewPool().Clear();
+        feed.SetItemViewCacheSize(AndroidFeedCacheSize);
+    }
+#endif
+
     private void SubscribePageEvents()
     {
         if (_isPageEventsSubscribed)
@@ -547,6 +567,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         _visitWindow = Window;
         if (_visitWindow is not null) _visitWindow.Resumed += OnLuisterWindowResumed;
+#if ANDROID
+        if (_visitWindow is not null) _visitWindow.Stopped += OnLuisterWindowStopped;
+#endif
         _apiClient.PersonalPlaylistsChanged += OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable += OnNewNotificationsAvailable;
         _continueListeningState.Changed += OnContinueListeningChanged;
@@ -564,6 +587,9 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
 
         if (_visitWindow is not null) _visitWindow.Resumed -= OnLuisterWindowResumed;
+#if ANDROID
+        if (_visitWindow is not null) _visitWindow.Stopped -= OnLuisterWindowStopped;
+#endif
         _visitWindow = null;
         _apiClient.PersonalPlaylistsChanged -= OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable -= OnNewNotificationsAvailable;
@@ -714,8 +740,16 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 return;
             }
             _loadedPlaylistVersion = playlistVersion;
+            var previousSections = _sections;
             ApplyLuisterResponse(response);
             _accessRefresh.MarkRefreshed(requestedSession);
+            if (UsesCollectionViewFeed && renderedCachedData && IsFeedSessionEquivalent(_lastRenderedSession, requestedSession)
+                && MobileLuisterSection.SameFeed(previousSections, _sections))
+            {
+                // Keep the visible carousels and their scroll offsets during a no-op refresh.
+                _ = RefreshNotificationsInBackgroundAsync();
+                return;
+            }
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 if (!_isPageActive || cancellationToken.IsCancellationRequested)
@@ -804,6 +838,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         try
         {
+            // The account-specific cache key needs the email restored from secure storage.
+            if (_sessionState.Current.IsSignedIn && string.IsNullOrWhiteSpace(_sessionState.Current.Email))
+            {
+                await _sessionState.HydrateSensitiveCacheAsync().WaitAsync(cancellationToken);
+                if (_sessionState.Current.IsSignedIn && string.IsNullOrWhiteSpace(_sessionState.Current.Email))
+                    return false;
+            }
             var requestedSession = _sessionState.Current;
             var cachedResponse = await _apiClient.GetCachedLuisterAsync(cancellationToken);
             if (!MobileStoryAccessRefresh.HasSameAccess(requestedSession, _sessionState.Current) || cachedResponse is null || cancellationToken.IsCancellationRequested || !_isPageActive)
@@ -1159,6 +1200,34 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         _topBarOverlay.InputTransparent = false;
     }
 
+#if IOS
+    private UIKit.UICollectionView? NativeFeed =>
+        (_feedView?.Handler?.PlatformView as UIKit.UIView)?.NextResponder is UIKit.UICollectionViewController controller
+            ? controller.CollectionView
+            : null;
+
+    private void OnFeedFirstLoaded(object? sender, EventArgs args)
+    {
+        _feedView!.Loaded -= OnFeedFirstLoaded;
+        ShowFeedHeaderAfterLayout();
+    }
+
+    private void ShowFeedHeaderAfterLayout()
+    {
+        _feedView!.Dispatcher.Dispatch(() =>
+        {
+            // MAUI places the hero above item zero in the native collection inset.
+            if (NativeFeed is { Dragging: false, Decelerating: false, Tracking: false } collection)
+            {
+                collection.LayoutIfNeeded();
+                collection.SetContentOffset(
+                    new CoreGraphics.CGPoint(collection.ContentOffset.X, -collection.AdjustedContentInset.Top),
+                    animated: false);
+            }
+        });
+    }
+#endif
+
     private void OnFeedViewScrolled(object? sender, ItemsViewScrolledEventArgs args)
     {
         QueueLuisterScrollUpdate();
@@ -1263,17 +1332,23 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             return nextItems;
         }
 
+        // Count within each shape. Inserting the resume card or a personal
+        // playlist group must not change the pool for a story carousel.
+        var groups = 0;
+        var featured = 0;
+        var compact = 0;
         foreach (var section in filteredSections)
         {
             if (IsPlaylistCarousel(section))
             {
-                nextItems.Add(LuisterFeedItem.PlaylistShowcase(section));
+                nextItems.Add(LuisterFeedItem.PlaylistShowcase(section, groups++));
                 continue;
             }
 
             if (section.Playlist is not null)
             {
-                nextItems.Add(LuisterFeedItem.PlaylistSection(section.Playlist));
+                var index = ShouldShowPlaylistShowcase(section.Playlist) ? featured++ : compact++;
+                nextItems.Add(LuisterFeedItem.PlaylistSection(section.Playlist, index));
             }
         }
 
@@ -1343,24 +1418,38 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         private readonly DataTemplate _defaultTemplate;
         private readonly DataTemplate _continueListeningTemplate;
-        private readonly DataTemplate _playlistSectionTemplate;
+        private readonly DataTemplate[] _featured;
+        private readonly DataTemplate[] _compact;
+        private readonly DataTemplate[] _groups;
 
         public LuisterFeedTemplateSelector(LuisterPage owner)
         {
             _defaultTemplate = new DataTemplate(owner.BuildFeedItemView);
-            // Keep the stateful continue-listening row in its own recycled pool.
             _continueListeningTemplate = new DataTemplate(owner.BuildFeedItemView);
-            _playlistSectionTemplate = new DataTemplate(() => new ReusablePlaylistSectionView(owner));
+
+            // The iOS handler uses the template ID as part of its reuse identifier.
+            // Give the first few rows of each shape a stable cell when scrolling
+            // back. All later rows share the last pool, even on large catalogues.
+            _featured = Templates(IsIOS ? 5 : 1, () => new ReusablePlaylistSectionView(owner));
+            _compact = IsIOS
+                ? Templates(10, () => new ReusablePlaylistSectionView(owner, includeShowcase: false))
+                : _featured;
+            _groups = IsIOS ? Templates(2, owner.BuildFeedItemView) : [_defaultTemplate];
         }
+
+        private static DataTemplate[] Templates(int count, Func<object> create) =>
+            Enumerable.Range(0, count).Select(_ => new DataTemplate(create)).ToArray();
+
+        private static DataTemplate SelectRow(DataTemplate[] templates, int index) =>
+            templates[Math.Min(index, templates.Length - 1)];
 
         protected override DataTemplate OnSelectTemplate(object item, BindableObject container) => item switch
         {
             LuisterFeedItem { Kind: LuisterFeedItemKind.ContinueListening } => _continueListeningTemplate,
-            LuisterFeedItem
-            {
-                Kind: LuisterFeedItemKind.PlaylistSection,
-                Playlist: not null
-            } => _playlistSectionTemplate,
+            LuisterFeedItem { Kind: LuisterFeedItemKind.PlaylistShowcase } group =>
+                SelectRow(_groups, group.IndexWithinShape),
+            LuisterFeedItem { Kind: LuisterFeedItemKind.PlaylistSection, Playlist: { } playlist } row =>
+                SelectRow(ShouldShowPlaylistShowcase(playlist) ? _featured : _compact, row.IndexWithinShape),
             _ => _defaultTemplate
         };
     }
@@ -1371,12 +1460,12 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         private readonly VerticalStackLayout _section;
         private readonly Label _title;
         private readonly Label _description;
-        private readonly ReusablePlaylistShowcaseView _showcase;
+        private readonly ReusablePlaylistShowcaseView? _showcase;
         private readonly CollectionView _carousel;
         private MobilePlaylist? _playlist;
         private double _lastWidth = -1;
 
-        public ReusablePlaylistSectionView(LuisterPage owner)
+        public ReusablePlaylistSectionView(LuisterPage owner, bool includeShowcase = true)
         {
             _owner = owner;
             Padding = new Thickness(PageHorizontalPadding, 0);
@@ -1390,10 +1479,10 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                 HorizontalTextAlignment = TextAlignment.Center,
                 IsVisible = false
             };
-            _showcase = new ReusablePlaylistShowcaseView(owner)
+            if (includeShowcase)
             {
-                IsVisible = false
-            };
+                _showcase = new ReusablePlaylistShowcaseView(owner) { IsVisible = false };
+            }
             _carousel = new LuisterCarouselView
             {
                 AutomationId = "luister-carousel",
@@ -1415,14 +1504,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _section = new VerticalStackLayout
             {
                 Spacing = 10,
-                Children =
-                {
-                    _title,
-                    _description,
-                    _showcase,
-                    _carousel
-                }
+                Children = { _title, _description }
             };
+            if (_showcase is not null) _section.Add(_showcase);
+            _section.Add(_carousel);
+            // Descendants receive their data explicitly. Propagating the outer
+            // feed item through every nested cell first causes redundant binds.
+            if (IsIOS) _section.BindingContext = null;
             Content = _section;
         }
 
@@ -1442,7 +1530,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _playlist = null;
             _title.BindingContext = null;
             _carousel.ItemsSource = null;
-            _showcase.Clear();
+            _showcase?.Clear();
             IsVisible = false;
         }
 
@@ -1454,16 +1542,19 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _description.Text = playlist.Description ?? string.Empty;
             _description.IsVisible = !string.IsNullOrWhiteSpace(playlist.Description);
 
-            var showcaseStory = ResolvePlaylistShowcaseStory(playlist);
-            var showShowcase = showcaseStory is not null && ShouldShowPlaylistShowcase(playlist);
-            _showcase.IsVisible = showShowcase;
-            if (showShowcase)
+            if (_showcase is not null)
             {
-                _showcase.Bind(playlist, showcaseStory!);
-            }
-            else
-            {
-                _showcase.Clear();
+                var showcaseStory = ResolvePlaylistShowcaseStory(playlist);
+                var showShowcase = showcaseStory is not null && ShouldShowPlaylistShowcase(playlist);
+                _showcase.IsVisible = showShowcase;
+                if (showShowcase)
+                {
+                    _showcase.Bind(playlist, showcaseStory!);
+                }
+                else
+                {
+                    _showcase.Clear();
+                }
             }
 
             var ranked = IsWeeklyPopularPlaylist(playlist);
@@ -1547,7 +1638,16 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
     private void ReplaceFeedItems(IReadOnlyList<LuisterFeedItem> nextItems)
     {
+#if IOS
+        // Replacing the source can reset the offset to item zero. Preserve the
+        // header only if the listener was still at the top before the refresh.
+        var atTop = NativeFeed is { Dragging: false, Decelerating: false, Tracking: false } collection &&
+            Math.Abs(collection.ContentOffset.Y + collection.AdjustedContentInset.Top) < 1;
+#endif
         _feedView!.ItemsSource = new ObservableCollection<LuisterFeedItem>(nextItems);
+#if IOS
+        if (atTop) ShowFeedHeaderAfterLayout();
+#endif
     }
 
     private void UpdatePersonalPlaylistRow()
@@ -1899,6 +1999,14 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         {
             // Let Luister finish its first frame before constructing the hidden destination.
             await Task.Delay(180, cancellationToken);
+
+            // Shell creates this destination on demand. On iOS warm just its
+            // data after the feed loads, without laying out a hidden page.
+            if (IsIOS)
+            {
+                await _apiClient.WarmCharactersCacheAsync(cancellationToken);
+                return;
+            }
 
             KaraktersPage? karaktersPage = null;
             await MainThread.InvokeOnMainThreadAsync(() =>
@@ -2696,22 +2804,6 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _playlist = playlist;
             _story = _owner.ResolveCurrentFavoriteState(story);
             _playlistButton.Bind(_story);
-            var imageKey = $"{story.ImageUrl}|{story.ThumbnailUrl}";
-            if (!string.Equals(_imageKey, imageKey, StringComparison.Ordinal))
-            {
-                _image.Request = PageHelpers.BuildStoryImageRequest(
-                    story,
-                    _owner._apiClient,
-                    "schink_background.jpeg");
-                _imageKey = imageKey;
-            }
-
-            _title.Text = string.IsNullOrWhiteSpace(story.Title) ? playlist.Title : story.Title;
-            if (_story is not null)
-            {
-                ApplyFavoriteOverlayState(_favoriteButton, _story, updateAutomationId: false);
-            }
-
             var wideLayout = MobileResponsiveLayout.IsWide(_owner.Width);
             var pageWidth = MobileResponsiveLayout.ResolveWidth(_owner.Width);
             var coverWidth = ResolvePlaylistShowcaseCoverWidth(wideLayout, pageWidth);
@@ -2731,6 +2823,22 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             }
 
             MobileResponsiveLayout.ApplyCenteredContent(_showcase, _owner.Width, wideLayout ? 720 : 1100);
+
+            var imageKey = $"{story.ImageUrl}|{story.ThumbnailUrl}";
+            if (!string.Equals(_imageKey, imageKey, StringComparison.Ordinal))
+            {
+                _image.Request = PageHelpers.BuildStoryImageRequest(
+                    story,
+                    _owner._apiClient,
+                    "schink_background.jpeg");
+                _imageKey = imageKey;
+            }
+
+            _title.Text = string.IsNullOrWhiteSpace(story.Title) ? playlist.Title : story.Title;
+            if (_story is not null)
+            {
+                ApplyFavoriteOverlayState(_favoriteButton, _story, updateAutomationId: false);
+            }
         }
 
         public void Clear()
@@ -2772,7 +2880,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         private readonly Button _downloadButton;
         private readonly StoryCover _cover;
         private readonly Label _rankBadge;
-        private readonly Border _card;
+        private readonly View _card;
         private MobilePlaylist? _playlist;
         private MobileStorySummary? _story;
         private string? _imageKey;
@@ -2842,14 +2950,17 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
                     _rankBadge
                 }
             };
-            _card = new Border
+            // The iOS grid already hosts the badge and rounded cover.
+            // Avoid another native border and measure pass per carousel cell.
+            _card = IsIOS ? cardShell : new Border
             {
                 BackgroundColor = Colors.Transparent,
                 StrokeThickness = 0,
                 Padding = 0,
-                Margin = new Thickness(0, 0, 0, 10),
                 Content = cardShell
             };
+            _card.Margin = new Thickness(0, 0, 0, 10);
+            if (IsIOS) _card.BindingContext = null;
             Content = _card;
             CacheIpadStoryCard(_card);
         }
@@ -2873,6 +2984,13 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _playlist = item.Playlist;
             _story = _owner.ResolveCurrentFavoriteState(item.Story);
             _playlistButton.Bind(_story);
+            var cardWidth = _owner.GetStoryCarouselCardWidth();
+            var coverHeight = _owner.GetStoryCarouselCoverHeight();
+            _artwork.WidthRequest = cardWidth;
+            _artwork.HeightRequest = coverHeight;
+            _cover.HeightRequest = coverHeight;
+            _card.WidthRequest = cardWidth;
+
             var imageKey = $"{item.Story.ImageUrl}|{item.Story.ThumbnailUrl}";
             if (!string.Equals(_imageKey, imageKey, StringComparison.Ordinal))
             {
@@ -2893,13 +3011,6 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             _rankBadge.IsVisible = ranked;
             _rankBadge.Text = item.Rank?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             _cover.Margin = ranked ? new Thickness(0, 13, 0, 0) : Thickness.Zero;
-
-            var cardWidth = _owner.GetStoryCarouselCardWidth();
-            var coverHeight = _owner.GetStoryCarouselCoverHeight();
-            _artwork.WidthRequest = cardWidth;
-            _artwork.HeightRequest = coverHeight;
-            _cover.HeightRequest = coverHeight;
-            _card.WidthRequest = cardWidth;
         }
 
         public void UpdateFavoriteState(string slug, bool isFavorite)
@@ -4247,7 +4358,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         string Title = "",
         IReadOnlyList<MobilePlaylist>? PlaylistsValue = null,
         MobilePlaylist? Playlist = null,
-        MobileLuisterSection? Section = null)
+        MobileLuisterSection? Section = null,
+        int IndexWithinShape = 0)
     {
         public IReadOnlyList<MobilePlaylist> Playlists => PlaylistsValue ?? Array.Empty<MobilePlaylist>();
 
@@ -4261,15 +4373,16 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         public static LuisterFeedItem Notice(string message) => new(LuisterFeedItemKind.Notice, Message: message);
 
-        public static LuisterFeedItem PlaylistShowcase(MobileLuisterSection section) =>
+        public static LuisterFeedItem PlaylistShowcase(MobileLuisterSection section, int index) =>
             new(
                 LuisterFeedItemKind.PlaylistShowcase,
                 Title: section.Title,
                 PlaylistsValue: section.Playlists,
-                Section: section);
+                Section: section,
+                IndexWithinShape: index);
 
-        public static LuisterFeedItem PlaylistSection(MobilePlaylist playlist) =>
-            new(LuisterFeedItemKind.PlaylistSection, Playlist: playlist);
+        public static LuisterFeedItem PlaylistSection(MobilePlaylist playlist, int index) =>
+            new(LuisterFeedItemKind.PlaylistSection, Playlist: playlist, IndexWithinShape: index);
     }
 
 }

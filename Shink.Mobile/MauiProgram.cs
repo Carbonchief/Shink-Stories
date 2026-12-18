@@ -229,6 +229,7 @@ public static class MauiProgram
                 recyclerView.SetItemAnimator(null);
                 recyclerView.SetItemViewCacheSize(collectionView.AutomationId switch
                 {
+                    "luister-feed" => LuisterPage.AndroidFeedCacheSize,
                     "luister-carousel" => 2,
                     "characters-grid" => 12,
                     "playlist-tracks" => 12,

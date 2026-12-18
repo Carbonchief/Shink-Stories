@@ -31,8 +31,7 @@ internal sealed class ProgressiveCachedImage : Image
     private bool _hasDisplayedArtwork;
     private bool _isLoaded;
 
-    // Opt in only for story-feed artwork; phone and Android image services stay
-    // on their existing paths.
+    // Only scrolling artwork opts into the bounded iOS decoder.
     internal bool PrepareForScrolling { get; init; }
 
     public ProgressiveCachedImage(MobileApiClient apiClient)
@@ -236,7 +235,7 @@ internal sealed class ProgressiveCachedImage : Image
 #endif
 
 #if IOS
-        if (PrepareForScrolling && DeviceInfo.Current.Idiom == DeviceIdiom.Tablet &&
+        if (PrepareForScrolling &&
             source is FileImageSource fileSource && System.IO.Path.IsPathRooted(fileSource.File))
         {
             var density = DeviceDisplay.MainDisplayInfo.Density;
@@ -263,14 +262,10 @@ internal sealed class ProgressiveCachedImage : Image
         }
 #endif
 
-        // Several recycled carousel cells can receive a new source during one
-        // fling. Prepared iPad artwork is ready to display immediately; fading
-        // it would invalidate the card's raster cache on every animation frame.
-        // Keep the established transition on iPhone and outside the iPad feed.
+        // Avoid starting a fade on every rebind during an iOS fling.
         var shouldFade = !_hasDisplayedArtwork &&
             DeviceInfo.Current.Platform != DevicePlatform.Android &&
-            !(PrepareForScrolling && DeviceInfo.Current.Platform == DevicePlatform.iOS &&
-              DeviceInfo.Current.Idiom == DeviceIdiom.Tablet);
+            !(PrepareForScrolling && DeviceInfo.Current.Platform == DevicePlatform.iOS);
         _hasDisplayedArtwork = true;
         this.CancelAnimations();
         BackgroundColor = IsPlaceholderRequest(Request)

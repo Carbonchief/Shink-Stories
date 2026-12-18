@@ -49,7 +49,25 @@ public sealed class MobileIosCollectionViewCrashSourceTests
             luisterPage,
             "private static bool UsesCollectionViewFeed => IsAndroid || IsIOS;");
         StringAssert.Contains(luisterPage, "ItemTemplate = new LuisterFeedTemplateSelector(this)");
+        StringAssert.Contains(luisterPage, "_feedView.Loaded += OnFeedFirstLoaded;");
+        StringAssert.Contains(luisterPage, "_feedView!.Loaded -= OnFeedFirstLoaded;");
+        StringAssert.Contains(luisterPage, "-collection.AdjustedContentInset.Top");
         StringAssert.Contains(luisterPage, "ReplaceFeedItems(nextItems);");
+    }
+
+    [TestMethod]
+    public void IosLuisterKeepsBoundedReusePoolsIndependentOfTheResumeCard()
+    {
+        var source = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "LuisterPage.cs"));
+        StringAssert.Contains(source, "ShouldShowPlaylistShowcase(section.Playlist) ? featured++ : compact++");
+        StringAssert.Contains(source, "LuisterFeedItem.PlaylistShowcase(section, groups++)");
+        StringAssert.Contains(source, "templates[Math.Min(index, templates.Length - 1)]");
+        var selector = source[source.IndexOf("protected override DataTemplate OnSelectTemplate", StringComparison.Ordinal)..
+            source.IndexOf("private sealed class ReusablePlaylistSectionView", StringComparison.Ordinal)];
+        StringAssert.Contains(selector, "SelectRow(_groups, group.IndexWithinShape)");
+        StringAssert.Contains(selector, "row.IndexWithinShape");
+        Assert.IsFalse(selector.Contains("new DataTemplate", StringComparison.Ordinal),
+            "Selecting a cell must reuse the existing template identity.");
     }
 
     [TestMethod]
@@ -98,6 +116,23 @@ public sealed class MobileIosCollectionViewCrashSourceTests
             "iOS",
             "IosImageCacheOptimizer.cs"));
         StringAssert.Contains(optimizer, "TabletMaxPixelDimension = 1280");
+    }
+
+    [TestMethod]
+    public void IosFeedBoundsDecodeWorkAndSizesCardsBeforeRequestingArtwork()
+    {
+        var service = File.ReadAllText(GetRepoPath("Shink.Mobile", "Platforms", "iOS", "IpadStoryImageSource.cs"));
+        var image = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "ProgressiveCachedImage.cs"));
+        var feed = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "LuisterPage.cs"));
+        StringAssert.Contains(service, "DecodeSlots.WaitAsync(cancellationToken)");
+        StringAssert.Contains(service, "Task.Run(() => Load(");
+        StringAssert.Contains(service, "DecodeSlots.Release();");
+        StringAssert.Contains(image, "if (PrepareForScrolling &&");
+        Assert.IsFalse(image.Contains("DeviceIdiom.Tablet", StringComparison.Ordinal));
+        var card = feed.IndexOf("private sealed class ReusableStoryCarouselCardView", StringComparison.Ordinal);
+        var size = feed.IndexOf("_artwork.HeightRequest = coverHeight;", card, StringComparison.Ordinal);
+        var request = feed.IndexOf("_artwork.Request = PageHelpers.BuildStoryCardImageRequest(", card, StringComparison.Ordinal);
+        Assert.IsTrue(card >= 0 && size > card && request > size);
     }
 
     private static string GetRepoPath(params string[] relativeSegments)

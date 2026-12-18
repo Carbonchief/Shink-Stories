@@ -122,6 +122,25 @@ public class MobilePersonalPlaylistFeedTests
             new("playlist", slug, order, new MobilePlaylist(slug, slug, null, "", "", []), []);
     }
 
+    [TestMethod]
+    public void CachedRowsCanOnlyBeReusedWithMatchingStoryAccessArtworkAndOrder()
+    {
+        var story = new Shink.Mobile.Models.MobileStorySummary("slug", "Title", "", "/image", "/thumb",
+            "luister", false, false, "/detail", 30);
+        var playlist = new MobilePlaylist("id", "Stories", null, "/cover", "", [story], CoverUrls: ["/cover"]);
+        var row = new MobileLuisterSection("playlist", "Title", 1, playlist, []);
+        var cards = new MobileLuisterSection("my-stories", "Personal", 2, null, [playlist]);
+        var copy = playlist with { Stories = [story with { }], CoverUrls = ["/cover"] };
+        Assert.IsTrue(MobileLuisterSection.SameFeed([row, cards],
+            [row with { Playlist = copy }, cards with { Playlists = [copy] }]));
+        Assert.IsFalse(MobileLuisterSection.SameFeed([row, cards], [cards, row]));
+        Assert.IsFalse(MobileLuisterSection.SameFeed([row], [row with
+            { Playlist = copy with { Stories = [story with { IsLocked = true }] } }]));
+        Assert.IsFalse(MobileLuisterSection.SameFeed([cards], [cards with
+            { Playlists = [copy with { CoverUrls = ["/changed"] }] }]));
+        Assert.IsFalse(MobileLuisterSection.SameFeed([cards], []));
+    }
+
     private sealed record SectionsResponse(IReadOnlyList<MobileLuisterSection> Sections);
     private sealed record Detail(MobilePlaylist? Playlist);
 

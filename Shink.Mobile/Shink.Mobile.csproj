@@ -71,6 +71,18 @@
     <AndroidTargetSdkVersion Condition="'$(SchinkGooglePlayBuild)' != 'true'">35</AndroidTargetSdkVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(Configuration)' == 'Release' and '$(SchinkGooglePlayBuild)' == 'true'">
+    <AndroidLinkTool>r8</AndroidLinkTool>
+    <AndroidR8ObfuscationMode>private-members</AndroidR8ObfuscationMode>
+  </PropertyGroup>
+
+  <!-- Older .NET 10 workloads silently ignore AndroidR8ObfuscationMode. -->
+  <Target Name="CheckPlayR8Support" BeforeTargets="PrepareForBuild"
+          Condition="'$(SchinkGooglePlayBuild)' == 'true' and '$(AndroidLinkTool)' == 'r8'">
+    <Error Condition="$([MSBuild]::VersionLessThan('$(XamarinAndroidVersion)', '36.1.118'))"
+           Text="Google Play releases require .NET for Android 36.1.118 or newer for R8 obfuscation. Installed version is $(XamarinAndroidVersion)." />
+  </Target>
+
   <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
     <SchinkAndroidDemoKeyStore Condition="'$(SchinkAndroidDemoKeyStore)' == ''">$([System.Environment]::GetEnvironmentVariable('SCHINK_ANDROID_DEMO_KEYSTORE'))</SchinkAndroidDemoKeyStore>
     <SchinkAndroidDemoKeyAlias Condition="'$(SchinkAndroidDemoKeyAlias)' == ''">$([System.Environment]::GetEnvironmentVariable('SCHINK_ANDROID_DEMO_KEY_ALIAS'))</SchinkAndroidDemoKeyAlias>
