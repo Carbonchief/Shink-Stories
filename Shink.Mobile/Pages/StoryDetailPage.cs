@@ -55,8 +55,7 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
     private readonly Grid _playerSurface;
     private readonly Image _closeBackdrop;
     private readonly VerticalStackLayout _content;
-    private Border? _castSheet;
-    private BoxView? _castScrim;
+    private readonly Grid? _castOverlay;
     private MobileStoryDetailResponse? _currentDetail;
     private StoryVideoPlayer? _videoPlayer;
     private bool _isVideoFullscreen;
@@ -168,6 +167,13 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
                 _playerSurface
             }
         };
+
+        if (IsNativeRoutePickerAvailable)
+        {
+            // Establish the overlay above the player before iOS creates the native view hierarchy.
+            _castOverlay = new Grid { IsVisible = false, ZIndex = 300 };
+            _root.Children.Add(_castOverlay);
+        }
 
         Content = _root;
     }
@@ -820,88 +826,73 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         });
 
         var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await ShowCastPickerAsync();
+        tap.Tapped += (_, _) => ShowCastPicker();
         button.GestureRecognizers.Add(tap);
 
         return button;
     }
 
-    private async Task ShowCastPickerAsync()
+    private void ShowCastPicker()
     {
-        if (!IsNativeRoutePickerAvailable)
+        if (_castOverlay is null || _castOverlay.IsVisible)
         {
             return;
         }
 
-        if (_castSheet is not null)
-        {
-            return;
-        }
-
-        var routePicker = new CastRoutePickerView
-        {
-            HeightRequest = 1,
-            Opacity = 0.01,
-            HorizontalOptions = LayoutOptions.Fill,
-            VerticalOptions = LayoutOptions.End
-        };
-
-        _castScrim = new BoxView
+        var scrim = new BoxView
         {
             Color = Color.FromArgb("#B0000000"),
             InputTransparent = false
         };
         var dismissTap = new TapGestureRecognizer();
         dismissTap.Tapped += (_, _) => DismissCastPicker();
-        _castScrim.GestureRecognizers.Add(dismissTap);
+        scrim.GestureRecognizers.Add(dismissTap);
 
-        _castSheet = new Border
+        var sheet = new Border
         {
             BackgroundColor = Color.FromArgb("#202020"),
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(22, 22, 0, 0) },
             Padding = new Thickness(30, 30, 30, 26),
-            HeightRequest = Math.Min(Math.Max(ScreenHeight * 0.72, 540), 660),
+            ZIndex = 1,
             VerticalOptions = LayoutOptions.End,
-            Content = new VerticalStackLayout
+            Content = new ScrollView
             {
-                Spacing = 0,
-                Children =
+                Content = new VerticalStackLayout
                 {
-                    new Label
+                    Spacing = 0,
+                    Children =
                     {
-                        Text = "Playing",
-                        FontSize = 34,
-                        FontAttributes = FontAttributes.Bold,
-                        TextColor = Color.FromArgb("#BEBEBE"),
-                        Margin = new Thickness(0, 0, 0, 44)
-                    },
-                    BuildCastPlayingRow(),
-                    BuildCastCurrentDeviceRow(),
-                    new BoxView
-                    {
-                        HeightRequest = 1,
-                        Color = Color.FromArgb("#353535"),
-                        Margin = new Thickness(-30, 24, -30, 24)
-                    },
-                    BuildCastAvailableControlsHeader(),
-                    BuildCastPickerDeviceRow(
-                        CastSheetIconKind.AirPlay,
-                        "AirPlay and Bluetooth devices",
-                        () => routePicker.OpenPicker()),
-                    routePicker
+                        new Label
+                        {
+                            Text = "Playing",
+                            FontSize = 34,
+                            FontAttributes = FontAttributes.Bold,
+                            TextColor = Color.FromArgb("#BEBEBE"),
+                            Margin = new Thickness(0, 0, 0, 44)
+                        },
+                        BuildCastPlayingRow(),
+                        BuildCastCurrentDeviceRow(),
+                        new BoxView
+                        {
+                            HeightRequest = 1,
+                            Color = Color.FromArgb("#353535"),
+                            Margin = new Thickness(-30, 24, -30, 24)
+                        },
+                        BuildCastAvailableControlsHeader(),
+                        BuildCastPickerDeviceRow()
+                    }
                 }
             }
         };
 
         var swipeDown = new SwipeGestureRecognizer { Direction = SwipeDirection.Down };
         swipeDown.Swiped += (_, _) => DismissCastPicker();
-        _castSheet.GestureRecognizers.Add(swipeDown);
+        sheet.GestureRecognizers.Add(swipeDown);
 
-        _root.Children.Add(_castScrim);
-        _root.Children.Add(_castSheet);
-
-        await Task.Delay(220);
+        _castOverlay.Children.Add(scrim);
+        _castOverlay.Children.Add(sheet);
+        _castOverlay.IsVisible = true;
     }
 
     private View BuildCastPlayingRow()
@@ -977,7 +968,7 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
 
         grid.Children.Add(new GraphicsView
         {
-            Drawable = new CastSheetIconDrawable(CastSheetIconKind.Phone),
+            Drawable = new CastPhoneIconDrawable(),
             WidthRequest = 44,
             HeightRequest = 52,
             VerticalOptions = LayoutOptions.Center
@@ -1021,10 +1012,7 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
             Margin = new Thickness(0, 0, 0, 22)
         };
 
-    private static View BuildCastPickerDeviceRow(
-        CastSheetIconKind iconKind,
-        string title,
-        Action onTap)
+    private static View BuildCastPickerDeviceRow()
     {
         var grid = new Grid
         {
@@ -1035,47 +1023,39 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
             },
             ColumnSpacing = 22,
             Padding = new Thickness(0, 14),
-            HeightRequest = 76
+            MinimumHeightRequest = 76
         };
 
-        grid.Children.Add(new GraphicsView
+        var routePicker = new CastRoutePickerView
         {
-            Drawable = new CastSheetIconDrawable(iconKind),
             WidthRequest = 52,
             HeightRequest = 52,
             VerticalOptions = LayoutOptions.Center
-        });
+        };
+        grid.Children.Add(routePicker);
 
         var label = new Label
         {
-            Text = title,
+            Text = "AirPlay and Bluetooth devices",
             FontSize = 23,
             TextColor = Colors.White,
             VerticalTextAlignment = TextAlignment.Center,
-            MaxLines = 1,
-            LineBreakMode = LineBreakMode.TailTruncation
+            LineBreakMode = LineBreakMode.WordWrap
         };
         grid.Children.Add(label);
         Grid.SetColumn(label, 1);
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => onTap();
-        grid.GestureRecognizers.Add(tap);
+        tap.Tapped += (_, _) => routePicker.OpenPicker();
+        label.GestureRecognizers.Add(tap);
         return grid;
     }
 
     private void DismissCastPicker()
     {
-        if (_castScrim is not null)
-        {
-            _root.Children.Remove(_castScrim);
-            _castScrim = null;
-        }
+        if (_castOverlay is null) return;
 
-        if (_castSheet is not null)
-        {
-            _root.Children.Remove(_castSheet);
-            _castSheet = null;
-        }
+        _castOverlay.IsVisible = false;
+        _castOverlay.Children.Clear();
     }
 
     private async Task ShowPlayerMenuAsync()
@@ -4056,39 +4036,15 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         }
     }
 
-    private enum CastSheetIconKind
+    private sealed class CastPhoneIconDrawable : IDrawable
     {
-        Phone,
-        AirPlay,
-        Speaker
-    }
-
-    private sealed class CastSheetIconDrawable(CastSheetIconKind kind) : IDrawable
-    {
-        public void Draw(ICanvas canvas, RectF dirtyRect)
+        public void Draw(ICanvas canvas, RectF rect)
         {
             canvas.StrokeColor = Colors.White;
-            canvas.FillColor = Colors.White;
             canvas.StrokeSize = 2.2f;
             canvas.StrokeLineCap = LineCap.Round;
             canvas.StrokeLineJoin = LineJoin.Round;
 
-            switch (kind)
-            {
-                case CastSheetIconKind.Phone:
-                    DrawPhone(canvas, dirtyRect);
-                    break;
-                case CastSheetIconKind.AirPlay:
-                    DrawAirPlay(canvas, dirtyRect);
-                    break;
-                case CastSheetIconKind.Speaker:
-                    DrawSpeaker(canvas, dirtyRect);
-                    break;
-            }
-        }
-
-        private static void DrawPhone(ICanvas canvas, RectF rect)
-        {
             var phone = new RectF(
                 rect.Width * 0.22f,
                 rect.Height * 0.08f,
@@ -4100,35 +4056,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
                 phone.Top + phone.Height * 0.08f,
                 phone.Right - phone.Width * 0.28f,
                 phone.Top + phone.Height * 0.08f);
-        }
-
-        private static void DrawAirPlay(ICanvas canvas, RectF rect)
-        {
-            var screen = new RectF(
-                rect.Width * 0.08f,
-                rect.Height * 0.12f,
-                rect.Width * 0.84f,
-                rect.Height * 0.54f);
-            canvas.DrawRectangle(screen);
-
-            var triangle = new PathF();
-            triangle.MoveTo(rect.Width * 0.50f, rect.Height * 0.53f);
-            triangle.LineTo(rect.Width * 0.30f, rect.Height * 0.88f);
-            triangle.LineTo(rect.Width * 0.70f, rect.Height * 0.88f);
-            triangle.Close();
-            canvas.FillPath(triangle);
-        }
-
-        private static void DrawSpeaker(ICanvas canvas, RectF rect)
-        {
-            var body = new RectF(
-                rect.Width * 0.24f,
-                rect.Height * 0.08f,
-                rect.Width * 0.52f,
-                rect.Height * 0.84f);
-            canvas.DrawRectangle(body);
-            canvas.DrawCircle(rect.Width * 0.50f, rect.Height * 0.36f, rect.Width * 0.12f);
-            canvas.DrawCircle(rect.Width * 0.50f, rect.Height * 0.68f, rect.Width * 0.17f);
         }
     }
 

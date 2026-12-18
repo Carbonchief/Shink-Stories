@@ -1349,6 +1349,17 @@ public class MobileAbsoluteUrlSourceTests
         StringAssert.Contains(storyDetail, "private static bool IsNativeRoutePickerAvailable");
         StringAssert.Contains(storyDetail, "DeviceInfo.Platform == DevicePlatform.iOS");
         StringAssert.Contains(storyDetail, "DeviceInfo.Platform == DevicePlatform.MacCatalyst");
+        var overlay = storyDetail.IndexOf("_root.Children.Add(_castOverlay);", StringComparison.Ordinal);
+        var attachRoot = storyDetail.IndexOf("Content = _root;", StringComparison.Ordinal);
+        Assert.IsTrue(overlay >= 0 && overlay < attachRoot, "Create the cast layer before attaching the player to iOS.");
+        StringAssert.Contains(storyDetail, "_castOverlay.Children.Add(scrim);");
+        StringAssert.Contains(storyDetail, "_castOverlay.Children.Add(sheet);");
+        StringAssert.Contains(storyDetail, "_castOverlay.Children.Clear();");
+        var row = storyDetail[storyDetail.IndexOf("private static View BuildCastPickerDeviceRow()", StringComparison.Ordinal)
+            ..storyDetail.IndexOf("private void DismissCastPicker()", StringComparison.Ordinal)];
+        StringAssert.Contains(row, "grid.Children.Add(routePicker);");
+        StringAssert.Contains(row, "routePicker.OpenPicker()");
+        StringAssert.Contains(row, "LineBreakMode = LineBreakMode.WordWrap");
         StringAssert.Contains(storyDetail, "BuildCastAvailableControlsHeader()");
         StringAssert.Contains(storyDetail, "new SwipeGestureRecognizer { Direction = SwipeDirection.Down }");
         StringAssert.Contains(storyDetail, "swipeDown.Swiped += (_, _) => DismissCastPicker();");
