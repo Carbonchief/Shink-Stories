@@ -73,6 +73,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     private readonly ScrollView? _scrollView;
     private ScrollView? _activeScrollView;
     private readonly CollectionView? _feedView;
+    private const string PlaylistPulse = "luister-playlist-pulse";
+    private readonly HashSet<Border> _playlistArrows = [];
     private readonly Entry _searchEntry;
     private IReadOnlyList<MobileLuisterSection> _sections = Array.Empty<MobileLuisterSection>();
     private MobileNotificationPage? _notificationPage;
@@ -473,6 +475,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
 
         _isPageActive = true;
+        StartPlaylistPulse();
         RemoveOtherListenersPlaylists(_sessionState.Current);
         var returningFromPicker = _resumePlaylistVisit;
         _resumePlaylistVisit = false;
@@ -517,6 +520,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         _resumePlaylistVisit = _openingPlaylistPicker || Navigation.ModalStack.LastOrDefault() is PlaylistAddSheet;
         _isPageActive = false;
         _isPageActivityReady = false;
+        StopPlaylistPulse();
         StopNotificationRefreshTimer();
         UnsubscribePageEvents();
         _loadCancellation?.Cancel();
@@ -540,13 +544,20 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
     }
 
-    private void OnLuisterWindowResumed(object? sender, EventArgs args) => BeginLuisterVisit();
+    private void OnLuisterWindowResumed(object? sender, EventArgs args)
+    {
+        StartPlaylistPulse();
+        BeginLuisterVisit();
+    }
 
 #if ANDROID
     internal const int AndroidFeedCacheSize = 8;
+#endif
 
     private void OnLuisterWindowStopped(object? sender, EventArgs args)
     {
+        StopPlaylistPulse();
+#if ANDROID
         if (_feedView?.Handler?.PlatformView is not AndroidX.RecyclerView.Widget.RecyclerView feed ||
             feed.IsComputingLayout) return;
 
@@ -555,8 +566,8 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         feed.SetItemViewCacheSize(0);
         feed.GetRecycledViewPool().Clear();
         feed.SetItemViewCacheSize(AndroidFeedCacheSize);
-    }
 #endif
+    }
 
     private void SubscribePageEvents()
     {
@@ -567,9 +578,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
 
         _visitWindow = Window;
         if (_visitWindow is not null) _visitWindow.Resumed += OnLuisterWindowResumed;
-#if ANDROID
         if (_visitWindow is not null) _visitWindow.Stopped += OnLuisterWindowStopped;
-#endif
         _apiClient.PersonalPlaylistsChanged += OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable += OnNewNotificationsAvailable;
         _continueListeningState.Changed += OnContinueListeningChanged;
@@ -587,9 +596,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
 
         if (_visitWindow is not null) _visitWindow.Resumed -= OnLuisterWindowResumed;
-#if ANDROID
         if (_visitWindow is not null) _visitWindow.Stopped -= OnLuisterWindowStopped;
-#endif
         _visitWindow = null;
         _apiClient.PersonalPlaylistsChanged -= OnPersonalPlaylistsChanged;
         _apiClient.NewNotificationsAvailable -= OnNewNotificationsAvailable;
@@ -1458,7 +1465,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
     {
         private readonly LuisterPage _owner;
         private readonly VerticalStackLayout _section;
-        private readonly Label _title;
+        private readonly View _title;
         private readonly Label _description;
         private readonly ReusablePlaylistShowcaseView? _showcase;
         private readonly CollectionView _carousel;
@@ -2493,31 +2500,99 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             : image;
     }
 
-    private Label BuildPlaylistTitleLink(MobilePlaylist? playlist = null)
+    private View BuildPlaylistTitleLink(MobilePlaylist? playlist = null)
     {
-        var title = new Label
+        var heading = new Grid
         {
             BindingContext = playlist,
+            MinimumHeightRequest = 48,
+            HorizontalOptions = LayoutOptions.Center,
+            ColumnSpacing = 10,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(34) }
+        };
+        var title = new Label
+        {
             FontSize = 22,
             FontAttributes = FontAttributes.Bold,
             TextColor = Color.FromArgb("#222222"),
-            TextDecorations = TextDecorations.Underline,
-            MinimumHeightRequest = 48,
-            HorizontalOptions = LayoutOptions.Fill,
+            InputTransparent = true,
             HorizontalTextAlignment = TextAlignment.Center,
             VerticalTextAlignment = TextAlignment.Center
         };
         title.SetBinding(Label.TextProperty, static (MobilePlaylist item) => item.Title);
-        SemanticProperties.SetHeadingLevel(title, SemanticHeadingLevel.Level2);
-        SemanticProperties.SetHint(title, "Maak die speellys oop");
+        var arrow = new Border
+        {
+            WidthRequest = 34,
+            HeightRequest = 34,
+            VerticalOptions = LayoutOptions.Center,
+            BackgroundColor = Color.FromArgb("#FFD45A"),
+            StrokeShape = new Ellipse(),
+            StrokeThickness = 0,
+            Padding = 0,
+            InputTransparent = true,
+            Content = new Label
+            {
+                Text = "\uf061",
+                FontFamily = MobileFavoriteHeart.ResolveFontFamily(true),
+                FontSize = 18,
+                FontAutoScalingEnabled = false,
+                TextColor = Color.FromArgb("#102D2E"),
+                HorizontalTextAlignment = TextAlignment.Center,
+                VerticalTextAlignment = TextAlignment.Center
+            }
+        };
+        heading.Add(title);
+        heading.Add(arrow, 1);
+        AutomationProperties.SetIsInAccessibleTree(title, false);
+        AutomationProperties.SetExcludedWithChildren(arrow, true);
+        heading.SetBinding(SemanticProperties.DescriptionProperty, static (MobilePlaylist item) => item.Title);
+        SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level2);
+        SemanticProperties.SetHint(heading, "Maak die speellys oop");
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {
-            if (title.BindingContext is MobilePlaylist current)
+            if (heading.BindingContext is MobilePlaylist current)
                 await OpenPlaylistAsync(current);
         };
-        title.GestureRecognizers.Add(tap);
-        return title;
+        heading.GestureRecognizers.Add(tap);
+        arrow.Loaded += (_, _) =>
+        {
+            _playlistArrows.Add(arrow);
+            StartPlaylistPulse();
+        };
+        arrow.Unloaded += (_, _) =>
+        {
+            _playlistArrows.Remove(arrow);
+            arrow.Scale = 1;
+            if (_playlistArrows.Count == 0) StopPlaylistPulse();
+        };
+        return heading;
+    }
+
+    private void StartPlaylistPulse()
+    {
+        if (!_isPageActive || _playlistArrows.Count == 0 || this.AnimationIsRunning(PlaylistPulse) ||
+            CharacterAnimations.ReduceMotion) return;
+
+        // One shared pulse for the loaded rows, with two seconds at rest between pulses.
+        void SetScale(double scale)
+        {
+            foreach (var arrow in _playlistArrows) arrow.Scale = scale;
+        }
+
+        var pulse = new Animation
+        {
+            { 0, 0.25, new Animation(SetScale, 1, 1.05, Easing.SinInOut) },
+            { 0.25, 0.5, new Animation(SetScale, 1.05, 1, Easing.SinInOut) }
+        };
+        pulse.Commit(this, PlaylistPulse, rate: 33, length: 4000,
+            repeat: () => _isPageActive && _playlistArrows.Count > 0 && !CharacterAnimations.ReduceMotion);
+    }
+
+    private void StopPlaylistPulse()
+    {
+        this.AbortAnimation(PlaylistPulse);
+        foreach (var arrow in _playlistArrows) arrow.Scale = 1;
     }
 
     private View BuildPlaylistSection(MobilePlaylist playlist)

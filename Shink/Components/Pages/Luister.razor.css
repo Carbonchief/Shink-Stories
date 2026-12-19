@@ -258,7 +258,10 @@ h1 {
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    vertical-align: middle;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    gap: 0.65rem;
 }
 
 .luister-playlist-link-button {
@@ -267,23 +270,51 @@ h1 {
     padding: 0;
     margin: 0;
     font: inherit;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
 }
 
 .luister-playlist-link::after {
-    content: "\f061";
+    content: "\f061" / "";
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.125rem;
+    height: 2.125rem;
+    border-radius: 50%;
+    background: #ffd45a;
+    color: #102d2e;
+    box-shadow: 0 2px 0 rgb(23 59 64 / 27%);
     font-family: "Font Awesome 6 Free";
     font-weight: 900;
-    font-size: 0.82em;
-    color: color-mix(in srgb, var(--playlist-accent-color) 78%, #2e3238);
-    transform: translateY(0.03em);
-    transition: transform 0.18s ease;
+    font-size: 1.125rem;
+    line-height: 1;
 }
 
-.luister-playlist-link:hover::after,
-.luister-playlist-link:focus-visible::after {
-    transform: translate(0.18rem, 0.03em);
+.luister-gratis-stories-section .luister-playlist-link::after {
+    border: 2px solid currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .luister-playlist-link::after {
+        animation: luister-playlist-pulse 4s ease-in-out infinite;
+        transition: transform 0.18s ease;
+    }
+
+    .luister-playlist-link:hover::after,
+    .luister-playlist-link:focus-visible::after {
+        transform: translateX(0.18rem);
+    }
+}
+
+@keyframes luister-playlist-pulse {
+    0%, 50%, 100% {
+        scale: 1;
+    }
+
+    25% {
+        scale: 1.05;
+    }
 }
 
 .luister-playlist-link:hover,
