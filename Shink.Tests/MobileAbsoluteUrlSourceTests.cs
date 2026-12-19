@@ -1195,7 +1195,7 @@ public class MobileAbsoluteUrlSourceTests
 
         StringAssert.Contains(storyDetail, "BuildDownCaretButton()");
         StringAssert.Contains(storyDetail, "DownCaretDrawable");
-        StringAssert.Contains(storyDetail, "CastIconDrawable");
+        StringAssert.Contains(storyDetail, "new CastRoutePickerView");
         StringAssert.Contains(storyDetail, "BuildFavoriteOverlay(detail)");
         StringAssert.Contains(storyDetail, "var target = MobileFavoriteHeart.CreateButton(detail.Story.IsFavorite, 25);");
         StringAssert.Contains(storyDetail, "target.ZIndex = 20;");
@@ -1341,31 +1341,20 @@ public class MobileAbsoluteUrlSourceTests
     }
 
     [TestMethod]
-    public void MobileStoryDetailCastSheetUsesPlatformControlsAndSwipeDismiss()
+    public void MobileStoryDetailUsesNativeRoutePickerDirectlyInIosTopBar()
     {
         var storyDetail = File.ReadAllText(GetRepoPath("Shink.Mobile", "Pages", "StoryDetailPage.cs"));
+        var handler = File.ReadAllText(GetRepoPath("Shink.Mobile", "Platforms", "iOS", "CastRoutePickerViewHandler.cs"));
+        var topBar = storyDetail[storyDetail.IndexOf("private View BuildTopBar()", StringComparison.Ordinal)
+            ..storyDetail.IndexOf("private async Task ShowPlayerMenuAsync()", StringComparison.Ordinal)];
+        var ios = topBar[topBar.IndexOf("#if IOS", StringComparison.Ordinal)..topBar.IndexOf("#else", StringComparison.Ordinal)];
 
-        StringAssert.Contains(storyDetail, "if (IsNativeRoutePickerAvailable)");
-        StringAssert.Contains(storyDetail, "private static bool IsNativeRoutePickerAvailable");
-        StringAssert.Contains(storyDetail, "DeviceInfo.Platform == DevicePlatform.iOS");
-        StringAssert.Contains(storyDetail, "DeviceInfo.Platform == DevicePlatform.MacCatalyst");
-        var overlay = storyDetail.IndexOf("_root.Children.Add(_castOverlay);", StringComparison.Ordinal);
-        var attachRoot = storyDetail.IndexOf("Content = _root;", StringComparison.Ordinal);
-        Assert.IsTrue(overlay >= 0 && overlay < attachRoot, "Create the cast layer before attaching the player to iOS.");
-        StringAssert.Contains(storyDetail, "_castOverlay.Children.Add(scrim);");
-        StringAssert.Contains(storyDetail, "_castOverlay.Children.Add(sheet);");
-        StringAssert.Contains(storyDetail, "_castOverlay.Children.Clear();");
-        var row = storyDetail[storyDetail.IndexOf("private static View BuildCastPickerDeviceRow()", StringComparison.Ordinal)
-            ..storyDetail.IndexOf("private void DismissCastPicker()", StringComparison.Ordinal)];
-        StringAssert.Contains(row, "grid.Children.Add(routePicker);");
-        StringAssert.Contains(row, "routePicker.OpenPicker()");
-        StringAssert.Contains(row, "LineBreakMode = LineBreakMode.WordWrap");
-        StringAssert.Contains(storyDetail, "BuildCastAvailableControlsHeader()");
-        StringAssert.Contains(storyDetail, "new SwipeGestureRecognizer { Direction = SwipeDirection.Down }");
-        StringAssert.Contains(storyDetail, "swipeDown.Swiped += (_, _) => DismissCastPicker();");
-        StringAssert.Contains(storyDetail, "\"AirPlay and Bluetooth devices\"");
-        Assert.IsFalse(storyDetail.Contains("\"Living Room Speaker\"", StringComparison.Ordinal));
-        Assert.IsFalse(storyDetail.Contains("BuildCastAllDevicesHeader()", StringComparison.Ordinal));
+        StringAssert.Contains(ios, "new CastRoutePickerView");
+        StringAssert.Contains(ios, "grid.Children.Add(routePicker);");
+        StringAssert.Contains(ios, "Grid.SetColumn(routePicker, 2);");
+        StringAssert.Contains(handler, "new AVRoutePickerView");
+        Assert.IsFalse(handler.Contains("SendActionForControlEvents", StringComparison.Ordinal));
+        Assert.IsFalse(storyDetail.Contains("_castOverlay", StringComparison.Ordinal));
     }
 
     [TestMethod]

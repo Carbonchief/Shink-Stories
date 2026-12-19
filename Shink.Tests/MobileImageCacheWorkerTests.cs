@@ -7,6 +7,24 @@ namespace Shink.Tests;
 public sealed class MobileImageCacheWorkerTests
 {
     [TestMethod]
+    public async Task RecreatedWindowAndActivationCanBothResumeTheSameCoverRequest()
+    {
+        var workers = new ImageCacheWorkers();
+        await workers.Suspend();
+        Assert.IsTrue(workers.GetOrStart("cover", (_, _) => throw new AssertFailedException()).IsCanceled);
+
+        workers.Resume();
+        var release = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = workers.GetOrStart("cover", (_, token) => release.Task.WaitAsync(token));
+        workers.Resume();
+        var second = workers.GetOrStart("cover", (_, _) => throw new AssertFailedException("Duplicate cover writer."));
+        release.SetResult("saved");
+        Assert.AreSame(first, second);
+        Assert.AreEqual("saved", await first.WaitAsync(TimeSpan.FromSeconds(5)));
+        await workers.Suspend();
+    }
+
+    [TestMethod]
     public async Task SameImageHasOneWriterAndSuspensionWaitsForFileCleanup()
     {
         var workers = new ImageCacheWorkers();

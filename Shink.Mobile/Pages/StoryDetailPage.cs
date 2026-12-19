@@ -55,7 +55,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
     private readonly Grid _playerSurface;
     private readonly Image _closeBackdrop;
     private readonly VerticalStackLayout _content;
-    private readonly Grid? _castOverlay;
     private MobileStoryDetailResponse? _currentDetail;
     private StoryVideoPlayer? _videoPlayer;
     private bool _isVideoFullscreen;
@@ -167,13 +166,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
                 _playerSurface
             }
         };
-
-        if (IsNativeRoutePickerAvailable)
-        {
-            // Establish the overlay above the player before iOS creates the native view hierarchy.
-            _castOverlay = new Grid { IsVisible = false, ZIndex = 300 };
-            _root.Children.Add(_castOverlay);
-        }
 
         Content = _root;
     }
@@ -324,7 +316,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         _isPageActive = false;
         ClearVideoPlayer();
         CancelActiveLoad();
-        DismissCastPicker();
         StopProgressTimer();
         UnsubscribeDownloadEvents();
         UnsubscribePlaybackEvents();
@@ -788,274 +779,23 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         menuButton.Clicked += async (_, _) => await ShowPlayerMenuAsync();
 
         grid.Children.Add(closeButton);
-        if (IsNativeRoutePickerAvailable)
-        {
-            var castButton = BuildCastButton();
-            grid.Children.Add(castButton);
-            Grid.SetColumn(castButton, 2);
-            Grid.SetColumn(menuButton, 3);
-        }
-        else
-        {
-            Grid.SetColumn(menuButton, 2);
-        }
-
-        grid.Children.Add(menuButton);
-
-        return grid;
-    }
-
-    private View BuildCastButton()
-    {
-        var button = new Grid
+#if IOS
+        var routePicker = new CastRoutePickerView
         {
             WidthRequest = 44,
             HeightRequest = 44,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center
         };
-
-        button.Children.Add(new GraphicsView
-        {
-            Drawable = new CastIconDrawable(),
-            WidthRequest = 30,
-            HeightRequest = 30,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            InputTransparent = true
-        });
-
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => ShowCastPicker();
-        button.GestureRecognizers.Add(tap);
-
-        return button;
-    }
-
-    private void ShowCastPicker()
-    {
-        if (_castOverlay is null || _castOverlay.IsVisible)
-        {
-            return;
-        }
-
-        var scrim = new BoxView
-        {
-            Color = Color.FromArgb("#B0000000"),
-            InputTransparent = false
-        };
-        var dismissTap = new TapGestureRecognizer();
-        dismissTap.Tapped += (_, _) => DismissCastPicker();
-        scrim.GestureRecognizers.Add(dismissTap);
-
-        var sheet = new Border
-        {
-            BackgroundColor = Color.FromArgb("#202020"),
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(22, 22, 0, 0) },
-            Padding = new Thickness(30, 30, 30, 26),
-            ZIndex = 1,
-            VerticalOptions = LayoutOptions.End,
-            Content = new ScrollView
-            {
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 0,
-                    Children =
-                    {
-                        new Label
-                        {
-                            Text = "Playing",
-                            FontSize = 34,
-                            FontAttributes = FontAttributes.Bold,
-                            TextColor = Color.FromArgb("#BEBEBE"),
-                            Margin = new Thickness(0, 0, 0, 44)
-                        },
-                        BuildCastPlayingRow(),
-                        BuildCastCurrentDeviceRow(),
-                        new BoxView
-                        {
-                            HeightRequest = 1,
-                            Color = Color.FromArgb("#353535"),
-                            Margin = new Thickness(-30, 24, -30, 24)
-                        },
-                        BuildCastAvailableControlsHeader(),
-                        BuildCastPickerDeviceRow()
-                    }
-                }
-            }
-        };
-
-        var swipeDown = new SwipeGestureRecognizer { Direction = SwipeDirection.Down };
-        swipeDown.Swiped += (_, _) => DismissCastPicker();
-        sheet.GestureRecognizers.Add(swipeDown);
-
-        _castOverlay.Children.Add(scrim);
-        _castOverlay.Children.Add(sheet);
-        _castOverlay.IsVisible = true;
-    }
-
-    private View BuildCastPlayingRow()
-    {
-        var story = _activeStory ?? _previewStory;
-        var grid = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star)
-            },
-            ColumnSpacing = 18,
-            Margin = new Thickness(0, 0, 0, 34)
-        };
-
-        grid.Children.Add(new Border
-        {
-            WidthRequest = 76,
-            HeightRequest = 76,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 4 },
-            Content = new ProgressiveCachedImage(
-                _apiClient,
-                story is null
-                    ? new ProgressiveImageRequest(null, FallbackFile: PageHelpers.StoryPlaceholderFile)
-                    : PageHelpers.BuildStoryImageRequest(story, _apiClient, "schink_background.jpeg"))
-            {
-                Aspect = Aspect.AspectFill
-            }
-        });
-
-        var text = new VerticalStackLayout
-        {
-            Spacing = 8,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
-            {
-                new Label
-                {
-                    Text = story?.Title ?? Title ?? "Schink Stories",
-                    FontSize = 23,
-                    TextColor = Colors.White,
-                    MaxLines = 1,
-                    LineBreakMode = LineBreakMode.TailTruncation
-                },
-                new Label
-                {
-                    Text = "SCHINK STORIES",
-                    FontSize = 17,
-                    TextColor = Color.FromArgb("#A6A6A6"),
-                    MaxLines = 1
-                }
-            }
-        };
-
-        grid.Children.Add(text);
-        Grid.SetColumn(text, 1);
-        return grid;
-    }
-
-    private static View BuildCastCurrentDeviceRow()
-    {
-        var grid = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star)
-            },
-            ColumnSpacing = 22
-        };
-
-        grid.Children.Add(new GraphicsView
-        {
-            Drawable = new CastPhoneIconDrawable(),
-            WidthRequest = 44,
-            HeightRequest = 52,
-            VerticalOptions = LayoutOptions.Center
-        });
-
-        var deviceName = string.IsNullOrWhiteSpace(DeviceInfo.Name) ? "this iPhone" : DeviceInfo.Name;
-        var text = new VerticalStackLayout
-        {
-            Spacing = 4,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
-            {
-                new Label
-                {
-                    Text = "This device",
-                    FontSize = 23,
-                    TextColor = Colors.White
-                },
-                new Label
-                {
-                    Text = $"Connected to {deviceName}",
-                    FontSize = 18,
-                    TextColor = Color.FromArgb("#A6A6A6"),
-                    MaxLines = 1,
-                    LineBreakMode = LineBreakMode.TailTruncation
-                }
-            }
-        };
-
-        grid.Children.Add(text);
-        Grid.SetColumn(text, 1);
-        return grid;
-    }
-
-    private static View BuildCastAvailableControlsHeader() =>
-        new Label
-        {
-            Text = "Available controls",
-            FontSize = 23,
-            TextColor = Colors.White,
-            Margin = new Thickness(0, 0, 0, 22)
-        };
-
-    private static View BuildCastPickerDeviceRow()
-    {
-        var grid = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star)
-            },
-            ColumnSpacing = 22,
-            Padding = new Thickness(0, 14),
-            MinimumHeightRequest = 76
-        };
-
-        var routePicker = new CastRoutePickerView
-        {
-            WidthRequest = 52,
-            HeightRequest = 52,
-            VerticalOptions = LayoutOptions.Center
-        };
         grid.Children.Add(routePicker);
+        Grid.SetColumn(routePicker, 2);
+        Grid.SetColumn(menuButton, 3);
+#else
+        Grid.SetColumn(menuButton, 2);
+#endif
+        grid.Children.Add(menuButton);
 
-        var label = new Label
-        {
-            Text = "AirPlay and Bluetooth devices",
-            FontSize = 23,
-            TextColor = Colors.White,
-            VerticalTextAlignment = TextAlignment.Center,
-            LineBreakMode = LineBreakMode.WordWrap
-        };
-        grid.Children.Add(label);
-        Grid.SetColumn(label, 1);
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => routePicker.OpenPicker();
-        label.GestureRecognizers.Add(tap);
         return grid;
-    }
-
-    private void DismissCastPicker()
-    {
-        if (_castOverlay is null) return;
-
-        _castOverlay.IsVisible = false;
-        _castOverlay.Children.Clear();
     }
 
     private async Task ShowPlayerMenuAsync()
@@ -1625,10 +1365,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         }
     }
 
-    private static bool IsNativeRoutePickerAvailable =>
-        DeviceInfo.Platform == DevicePlatform.iOS ||
-        DeviceInfo.Platform == DevicePlatform.MacCatalyst;
-
     private static View BuildInlineLoadingState() =>
         new HorizontalStackLayout
         {
@@ -1846,6 +1582,7 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         textLabel.Text = "Laai af...";
         iconView.Drawable = new DownloadIconDrawable();
         iconView.Invalidate();
+        var showProgress = true;
         try
         {
             await _offlineDownloadService.DownloadAsync(
@@ -1855,9 +1592,13 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
                     if (progress.Percent is { } percent)
                     {
                         MainThread.BeginInvokeOnMainThread(() =>
-                            textLabel.Text = $"{Math.Round(percent * 100):0}%");
+                        {
+                            if (showProgress)
+                                textLabel.Text = $"{Math.Min(99, Math.Round(percent * 100)):0}%";
+                        });
                     }
                 }));
+            showProgress = false;
             textLabel.Text = "Afgelaai";
             iconView.Drawable = new DownloadedIconDrawable();
             iconView.Invalidate();
@@ -1865,8 +1606,9 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
         }
         catch (Exception ex)
         {
+            showProgress = false;
             textLabel.Text = "Probeer weer";
-            await DisplayAlertAsync("Kon nie aflaai nie", ex.Message, "Reg so");
+            await DisplayAlertAsync("Kon nie aflaai nie", OfflineDownloadException.UserMessage(ex), "Reg so");
         }
         finally
         {
@@ -3984,7 +3726,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
     private async Task ReplaceActiveStoryAsync(MobileStorySummary story, bool autoplay = false)
     {
         CancelActiveLoad();
-        DismissCastPicker();
         _storyPlaybackSession.NotifyPageHidden();
         StopProgressTimer();
         _pendingAutoplayAfterLoad = autoplay;
@@ -4033,55 +3774,6 @@ public sealed class StoryDetailPage : ContentPage, IQueryAttributable
 
             canvas.DrawLine(centerX - halfWidth, centerY - halfHeight, centerX, centerY + halfHeight);
             canvas.DrawLine(centerX, centerY + halfHeight, centerX + halfWidth, centerY - halfHeight);
-        }
-    }
-
-    private sealed class CastPhoneIconDrawable : IDrawable
-    {
-        public void Draw(ICanvas canvas, RectF rect)
-        {
-            canvas.StrokeColor = Colors.White;
-            canvas.StrokeSize = 2.2f;
-            canvas.StrokeLineCap = LineCap.Round;
-            canvas.StrokeLineJoin = LineJoin.Round;
-
-            var phone = new RectF(
-                rect.Width * 0.22f,
-                rect.Height * 0.08f,
-                rect.Width * 0.56f,
-                rect.Height * 0.84f);
-            canvas.DrawRoundedRectangle(phone, 3);
-            canvas.DrawLine(
-                phone.Left + phone.Width * 0.28f,
-                phone.Top + phone.Height * 0.08f,
-                phone.Right - phone.Width * 0.28f,
-                phone.Top + phone.Height * 0.08f);
-        }
-    }
-
-    private sealed class CastIconDrawable : IDrawable
-    {
-        public void Draw(ICanvas canvas, RectF dirtyRect)
-        {
-            canvas.StrokeColor = PlayerTextColor;
-            canvas.FillColor = PlayerTextColor;
-            canvas.StrokeSize = 2.8f;
-            canvas.StrokeLineCap = LineCap.Round;
-            canvas.StrokeLineJoin = LineJoin.Round;
-
-            var screenRect = new RectF(
-                dirtyRect.Width * 0.12f,
-                dirtyRect.Height * 0.18f,
-                dirtyRect.Width * 0.76f,
-                dirtyRect.Height * 0.48f);
-            canvas.DrawRoundedRectangle(screenRect, 2.5f);
-
-            var triangle = new PathF();
-            triangle.MoveTo(dirtyRect.Width * 0.50f, dirtyRect.Height * 0.56f);
-            triangle.LineTo(dirtyRect.Width * 0.32f, dirtyRect.Height * 0.84f);
-            triangle.LineTo(dirtyRect.Width * 0.68f, dirtyRect.Height * 0.84f);
-            triangle.Close();
-            canvas.FillPath(triangle);
         }
     }
 

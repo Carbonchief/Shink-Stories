@@ -45,10 +45,15 @@ public sealed class MobileAppLifecycleService
 #endif
     }
 
-    public void OnResumed()
+    public void OnWindowForegrounded()
     {
         _apiClient.ResumeImageCacheActivity();
         IsBackgrounded = false;
+    }
+
+    public void OnResumed()
+    {
+        OnWindowForegrounded();
         _analytics.TrackLifecycle("resumed");
         Resumed?.Invoke(this, EventArgs.Empty);
         _ = RefreshLiveStateAfterResumeAsync();

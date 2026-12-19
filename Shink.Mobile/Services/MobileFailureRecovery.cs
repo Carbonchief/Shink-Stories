@@ -47,6 +47,20 @@ internal static class MobileTransientFailure
 
 internal sealed class AudioPlaybackLoadException(string message) : IOException(message);
 
+// Only local, user-facing download instructions may pass through verbatim.
+internal sealed class OfflineDownloadException(string message) : InvalidOperationException(message)
+{
+    public static string UserMessage(Exception error) => error switch
+    {
+        OfflineDownloadException known => known.Message,
+        OperationCanceledException or TimeoutException =>
+            "Die aflaai is onderbreek. Probeer asseblief weer.",
+        HttpRequestException or WebException =>
+            "Ons kon nie die storie aflaai nie. Gaan jou internetverbinding na en probeer weer.",
+        _ => "Ons kon nie die storie aflaai nie. Probeer asseblief later weer."
+    };
+}
+
 internal static class AudioPlaybackRetry
 {
     // Renew authorization once. Local/offline files never trigger a network retry.

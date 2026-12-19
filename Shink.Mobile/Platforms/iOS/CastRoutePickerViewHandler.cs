@@ -21,46 +21,7 @@ public sealed class CastRoutePickerViewHandler : ViewHandler<CastRoutePickerView
         {
             ActiveTintColor = UIColor.FromRGB(244, 162, 97),
             BackgroundColor = UIColor.Clear,
-            TintColor = UIColor.White
+            TintColor = UIColor.FromRGB(28, 28, 28)
         };
-    }
-
-    protected override void ConnectHandler(AVRoutePickerView platformView)
-    {
-        base.ConnectHandler(platformView);
-        VirtualView.PickerOpenRequested += OnPickerOpenRequested;
-    }
-
-    protected override void DisconnectHandler(AVRoutePickerView platformView)
-    {
-        VirtualView.PickerOpenRequested -= OnPickerOpenRequested;
-        base.DisconnectHandler(platformView);
-    }
-
-    private void OnPickerOpenRequested(object? sender, EventArgs e)
-    {
-        MainThread.BeginInvokeOnMainThread(() =>
-        {
-            OpenFirstButton(PlatformView);
-        });
-    }
-
-    private static bool OpenFirstButton(UIView view)
-    {
-        if (view is UIButton button)
-        {
-            button.SendActionForControlEvents(UIControlEvent.TouchUpInside);
-            return true;
-        }
-
-        foreach (var subview in view.Subviews)
-        {
-            if (OpenFirstButton(subview))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

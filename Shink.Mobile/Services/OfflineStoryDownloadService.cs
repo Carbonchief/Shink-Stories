@@ -186,7 +186,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         var mediaUrl = detail.IsVideo ? detail.VideoUrl : detail.AudioUrl;
         if (detail.RequiresSubscription || string.IsNullOrWhiteSpace(mediaUrl))
         {
-            throw new InvalidOperationException("Hierdie storie kan nie tans afgelaai word nie.");
+            throw new OfflineDownloadException("Hierdie storie kan nie tans afgelaai word nie.");
         }
 
         var requiresSubscription = RequiresSubscription(detail.Story.Source);
@@ -200,17 +200,16 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
                  : !_sessionState.Current.HasPaidSubscription) ||
              string.IsNullOrWhiteSpace(ownerKey)))
         {
-            throw new InvalidOperationException("Teken asseblief in met jou aktiewe rekening om hierdie storie af te laai.");
+            throw new OfflineDownloadException("Teken asseblief in met jou aktiewe rekening om hierdie storie af te laai.");
         }
 
         var key = BuildDownloadKey(detail.Story.Slug, detail.Story.Source, ownerKey);
         if (!_activeDownloads.TryAdd(key, 0))
         {
-            throw new InvalidOperationException("Hierdie storie is reeds besig om af te laai.");
+            throw new OfflineDownloadException("Hierdie storie is reeds besig om af te laai.");
         }
 
         string? completedAudioPath = null;
-        string? completedArtworkFileName = null;
         var metadataSaved = false;
         try
         {
@@ -247,12 +246,6 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
 
             File.Move(temporaryPath, audioPath);
             completedAudioPath = audioPath;
-            var artworkFileName = await SaveArtworkFileAsync(
-                detail.Story.ImageUrl,
-                detail.Story.ThumbnailUrl,
-                key,
-                cancellationToken);
-            completedArtworkFileName = artworkFileName;
             var fileInfo = new FileInfo(audioPath);
             var now = DateTimeOffset.UtcNow;
             var download = new OfflineStoryDownload(
@@ -270,12 +263,14 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
                 FileSizeBytes: fileInfo.Length,
                 AudioFileName: audioFileName,
                 OwnerKey: ownerKey,
-                ArtworkFileName: artworkFileName,
                 RequiresFullStoryAccess: detail.Story.RequiresFullStoryAccess,
                 StoryType: detail.IsVideo ? "video" : detail.Story.StoryType);
 
             await SaveDownloadAsync(download, cancellationToken);
             metadataSaved = true;
+            // Image workers can be suspended independently of the completed media.
+            // Publish the playable file first, then fill in the optional cover.
+            QueueArtworkRepair(download);
             DownloadsChanged?.Invoke(this, EventArgs.Empty);
             _analytics.TrackEvent("mobile_story_download_completed", new Dictionary<string, object>
             {
@@ -289,17 +284,9 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         catch (Exception ex)
         {
             CleanupTempFiles(key);
-            if (!metadataSaved)
+            if (!metadataSaved && completedAudioPath is not null)
             {
-                if (!string.IsNullOrWhiteSpace(completedAudioPath) && File.Exists(completedAudioPath))
-                {
-                    File.Delete(completedAudioPath);
-                }
-
-                if (!string.IsNullOrWhiteSpace(completedArtworkFileName))
-                {
-                    DeleteArtworkFileByName(completedArtworkFileName);
-                }
+                TryDeleteObsoleteFile(completedAudioPath);
             }
 
             _analytics.TrackException(ex, "mobile_story_download_failed", new Dictionary<string, object>
@@ -805,7 +792,8 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
 
     private void QueueArtworkRepair(OfflineStoryDownload download)
     {
-        var key = BuildDownloadKey(download.Slug, download.Source, download.OwnerKey);
+        // A replacement download has its own file and must not inherit a pending cover.
+        var key = download.AudioFileName;
         lock (_activeArtworkRepairs)
         {
             if (!_activeArtworkRepairs.Add(key))
@@ -832,7 +820,8 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
             try
             {
                 var downloads = (await LoadDownloadsUnsafeAsync(CancellationToken.None)).ToList();
-                var index = downloads.FindIndex(item => IsSameOwnedStory(item, download));
+                var index = downloads.FindIndex(item => IsSameOwnedStory(item, download) &&
+                    string.Equals(item.AudioFileName, download.AudioFileName, StringComparison.Ordinal));
                 if (index < 0 || HasOfflineArtwork(downloads[index]))
                 {
                     return;
@@ -851,7 +840,7 @@ public sealed class OfflineStoryDownloadService : IOfflineStoryDownloadService
         }
         catch
         {
-            // Legacy artwork repair is best-effort and retries next time downloads are opened online.
+            // GetPlayableDownloadsAsync retries missing covers on the next library read.
         }
         finally
         {

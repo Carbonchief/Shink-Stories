@@ -26,6 +26,13 @@ public partial class App : Application
         // is ready. A second runtime splash page can remain visible when page
         // lifecycle callbacks are missed during native startup.
         var window = new Window(_shell);
+#if ANDROID
+        // Android can recreate a window in the same process without raising Resumed.
+        _lifecycleService.OnWindowForegrounded();
+#endif
+        // On iOS a scene can be created in the background. Wait for activation
+        // before restarting suspended image work, even if Resumed was skipped.
+        window.Activated += (_, _) => _lifecycleService.OnWindowForegrounded();
         _storeRecovery.Start();
         _push.Start();
         window.Activated += (_, _) => _push.Refresh();

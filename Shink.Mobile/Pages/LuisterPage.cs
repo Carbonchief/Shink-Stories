@@ -4165,7 +4165,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
         catch (Exception ex)
         {
-            await DisplayAlertAsync("Kon nie aflaai nie", ex.Message, "Reg so");
+            await DisplayAlertAsync("Kon nie aflaai nie", OfflineDownloadException.UserMessage(ex), "Reg so");
         }
         finally
         {
