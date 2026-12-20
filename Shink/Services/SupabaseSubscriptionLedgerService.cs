@@ -3816,9 +3816,13 @@ public sealed partial class SupabaseSubscriptionLedgerService(
 
             var isRecoveryCharge = IsPaystackAuthorizationRetrySuccess(eventType, data);
             var invoiceAction = TryReadNestedString(data, "metadata", "invoice_action");
+            // An invoice may carry metadata copied from checkout. Neither a source
+            // nor a checkout key makes its payment reference an agreement code.
             var chargeNeedsInvoice = !isRecoveryCharge && !isCardUpdateVerification &&
-                IsPaystackRecurringChargeSuccessWithoutSubscriptionCode(eventType, data) &&
-                !string.IsNullOrWhiteSpace(invoiceAction);
+                string.Equals(eventType, "charge.success", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(invoiceAction) &&
+                !IsPaystackPlanChangeChargeSuccess(eventType, data) &&
+                !IsPaystackRecurringSubscriptionCode(providerPaymentId);
             var isPaidInvoice = (string.Equals(eventType, "invoice.create", StringComparison.OrdinalIgnoreCase) ||
                                  string.Equals(eventType, "invoice.update", StringComparison.OrdinalIgnoreCase)) &&
                                 IsSuccessfulPaystackStatus(eventStatus);

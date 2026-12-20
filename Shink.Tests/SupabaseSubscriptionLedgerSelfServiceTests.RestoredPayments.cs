@@ -57,7 +57,10 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     [DataRow("update", false, false)]
     [DataRow("create", true, true)]
     [DataRow("create", false, true)]
-    public async Task PaystackInvoiceRenewal_ReactivatesOriginalInEitherOrder(string action, bool chargeFirst, bool interruptLink)
+    [DataRow("create", true, false, "invoice", "old-checkout-key")]
+    [DataRow("update", false, false, "invoice", null)]
+    public async Task PaystackInvoiceRenewal_ReactivatesOriginalInEitherOrder(
+        string action, bool chargeFirst, bool interruptLink, string? source = null, string? subscriptionKey = null)
     {
         const string subscriptionId = RestoredPaymentFixture.SubscriptionId;
         const string code = "SUB_existing";
@@ -69,7 +72,8 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             @event = "charge.success",
             data = new { id = 123456, reference, status = "success", amount = 7900, paid_at = paidAt,
                 customer = new { email = "payer@example.com" }, authorization = new { authorization_code = "AUTH_shared" },
-                metadata = new { invoice_action = action }, plan = new { interval = "monthly", amount = 7900 } }
+                metadata = new { invoice_action = action, source, subscription_key = subscriptionKey },
+                plan = new { interval = "monthly", amount = 7900 } }
         });
         var invoice = JsonSerializer.Serialize(new
         {
