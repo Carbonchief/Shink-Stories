@@ -12,6 +12,60 @@ namespace Shink.Tests;
 public sealed class AdminPanelSelectionTests
 {
     [TestMethod]
+    [DataRow(0, 2)]
+    [DataRow(2, 0)]
+    public async Task CharacterUndoRestoresTheOriginalPositionUsingConfirmedRanks(int from, int to)
+    {
+        var panel = new AdminCharactersPanel();
+        var original = new[] { TestCharacter("Roomie", 0), TestCharacter("Piesang", 0), TestCharacter("Henry", 48) };
+        Set(panel, "IsLoading", false);
+        Set(panel, "Characters", original);
+        var writes = new List<IReadOnlyList<AdminCharacterRecord>>();
+        Set(panel, "CharacterAdminService", Proxy<ICharacterAdminService>((method, args) =>
+        {
+            Assert.AreEqual(nameof(ICharacterAdminService.ReorderCharactersAsync), method.Name);
+            writes.Add((IReadOnlyList<AdminCharacterRecord>)args[1]!);
+            return Task.FromResult(true);
+        }));
+
+        await Run(panel, "MoveCharacterAsync", (original[from].CharacterId, original[to].CharacterId));
+        Assert.AreEqual(original[from].CharacterId, writes[0][to].CharacterId);
+        await Run(panel, "UndoOrderAsync");
+        await Run(panel, "UndoOrderAsync");
+        Assert.HasCount(2, writes);
+        CollectionAssert.AreEqual(original.Select(c => c.CharacterId).ToArray(), writes[1].Select(c => c.CharacterId).ToArray());
+        Assert.AreEqual((to + 1) * 10, writes[1][from].SortOrder);
+        Assert.IsNull(Get(panel, "ErrorMessage"));
+    }
+
+    [TestMethod]
+    public async Task CharacterSearchKeepsOriginalPositionsAndBlocksFilteredDrags()
+    {
+        var panel = new AdminCharactersPanel();
+        var characters = new[] { TestCharacter("Piesang", 10), TestCharacter("Oom Pynie", 20) };
+        Set(panel, "IsLoading", false);
+        Set(panel, "Characters", characters);
+        Set(panel, "CharacterSearch", "  PYNIE  oom ");
+        var writes = 0;
+        Set(panel, "CharacterAdminService", Proxy<ICharacterAdminService>((_, _) =>
+        {
+            writes++;
+            return Task.FromResult(true);
+        }));
+        var rows = ((AdminCharacterRecord Character, int Position)[])Get(panel, "FilteredCharacters")!;
+        Assert.AreEqual((characters[1], 2), rows.Single());
+        await Run(panel, "MoveInList", characters[1].CharacterId, characters[0].CharacterId.ToString());
+        Assert.AreEqual(0, writes);
+        Call(panel, "BeginOrdering");
+        Assert.AreEqual("  PYNIE  oom ", Get(panel, "CharacterSearch"));
+    }
+
+    private static AdminCharacterRecord TestCharacter(string name, int rank) =>
+        new(Guid.NewGuid(), name.ToLowerInvariant().Replace(' ', '-'), name, "ander", [],
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            [], [], 30, "published", rank, null);
+
+    [TestMethod]
     public async Task SwitchingResourceTypeKeepsTheNewestDocumentsWhenTheFirstReadFinishesLast()
     {
         var panel = new AdminResourceTypesPanel();

@@ -15,166 +15,170 @@
 @inject IOptions<CloudflareR2Options> CloudflareR2OptionsAccessor
 
 <section class="admin-section">
-    <div class="admin-section-head" hidden="@Ordering">
-        <div class="admin-search">
-            <input class="characters-admin-search"
-                   type="search"
-                   disabled="@IsSaving"
-                   @bind="CharacterSearch" @bind:after="() => OrderSaved = false"
-                   @bind:event="oninput"
-                   placeholder="@T("Soek naam of slug", "Search name or slug")" />
-            <div class="characters-admin-view-toggle" role="group" aria-label="@T("Karakteraansig", "Character view")">
-                <button type="button"
-                        class="characters-admin-btn characters-admin-btn-secondary @(ViewMode == CharacterDisplayMode.List ? "is-active" : null)"
-                        disabled="@IsSaving"
-                        aria-pressed="@(ViewMode == CharacterDisplayMode.List)"
-                        aria-label='@T("Lys", "List")'
-                        title='@T("Lys", "List")'
-                        @onclick="() => SetViewMode(CharacterDisplayMode.List)">
-                    <i class="fa-solid fa-list" aria-hidden="true"></i>
-                    <span class="sr-only">@T("Lys", "List")</span>
-                </button>
-                <button type="button"
-                        class="characters-admin-btn characters-admin-btn-secondary @(ViewMode == CharacterDisplayMode.Grid ? "is-active" : null)"
-                        disabled="@IsSaving"
-                        aria-pressed="@(ViewMode == CharacterDisplayMode.Grid)"
-                        aria-label='@T("Beeldraster", "Image grid")'
-                        title='@T("Beeldraster", "Image grid")'
-                        @onclick="() => SetViewMode(CharacterDisplayMode.Grid)">
-                    <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
-                    <span class="sr-only">@T("Beeldraster", "Image grid")</span>
-                </button>
-            </div>
-            <MudButton Class="characters-admin-new-action-btn"
-                       Variant="Variant.Outlined"
-                       Disabled="@(IsLoading || IsSaving || Ordering)"
-                       Color="Color.Primary"
-                       OnClick="BeginCreateCharacter"
-                       aria-label='@T("Nuwe karakter", "New character")'
-                       title='@T("Nuwe karakter", "New character")'>
-                <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            </MudButton>
-            <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn"
-                       Variant="Variant.Outlined"
-                       Disabled="@(IsLoading || IsSaving || Ordering)"
-                       Color="Color.Primary"
-                       OnClick="ReloadAsync"
-                       aria-label='@T("Herlaai", "Refresh")'
-                       title='@T("Herlaai", "Refresh")'>
-                <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
-                <span class="sr-only">@T("Herlaai", "Refresh")</span>
-            </MudButton>
-        </div>
-    </div>
-
-    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    @if (!IsCharacterDialogOpen && !string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <p class="admin-feedback is-error">@ErrorMessage</p>
+        <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
     }
-    else if (!string.IsNullOrWhiteSpace(StatusMessage))
+    else if (!IsCharacterDialogOpen && !string.IsNullOrWhiteSpace(StatusMessage))
     {
-        <p class="admin-feedback is-success">@StatusMessage</p>
+        <p class="admin-feedback is-success" role="status">@StatusMessage</p>
     }
 
     @if (IsLoading)
     {
-        <section class="admin-state">
+        <section class="admin-state" role="status">
             <h2>@T("Laai karakters...", "Loading characters...")</h2>
         </section>
-    }
-    else if (Ordering)
-    {
-        <AdminOrderEditor Title='@T("Rangskik karakters", "Reorder characters")'
-                          Instructions='@T("Sleep ’n karakter aan die stippels, kies ’n posisie of gebruik die pyltjies.",
-                                           "Drag a character by the dots, choose a position or use the arrows.")'
-                          Items='@((PendingOrder ?? Characters).Select(c => new AdminOrderEditor.Item(c.CharacterId, c.DisplayName, BuildStatusLabel(c.Status))).ToArray())'
-                          Language="@CurrentLanguageCode" Busy="IsSaving" Done="() => Ordering = false" Reorder="MoveCharacterAsync" />
     }
     else
     {
         var visibleCharacters = FilteredCharacters;
-        <div class="characters-admin-layout">
-            <aside class="characters-admin-list">
-                <div class="characters-admin-list-header">
-                    <button type="button" class="characters-admin-btn characters-admin-btn-secondary"
-                            disabled="@(IsSaving || Characters.Count < 2)" @onclick="BeginOrdering">
-                        @T("Rangskik karakters", "Reorder characters")
-                    </button>
-                    <span role="status">@(PendingOrder is not null ? T("Stoor…", "Saving…")
-                        : OrderSaved ? T("✓ Gestoor", "✓ Saved")
-                        : visibleCharacters.Count == 1 ? T("1 karakter", "1 character")
-                        : $"{visibleCharacters.Count} {T("karakters", "characters")}")</span>
-                </div>
-
-                @if (visibleCharacters.Count == 0)
-                {
-                    <p class="characters-admin-empty">@T("Geen karakters pas by jou soektog nie.", "No characters match your search.")</p>
-                }
-                else
-                {
-                    <ol class="characters-admin-items @(ViewMode == CharacterDisplayMode.Grid ? "characters-admin-grid" : null)" @ref="CharacterList">
-                        @foreach (var character in visibleCharacters)
+        var isGrid = ViewMode == CharacterDisplayMode.Grid;
+        var filtering = !string.IsNullOrWhiteSpace(CharacterSearch);
+        <div class="character-browser" hidden="@Ordering">
+            <div class="character-toolbar">
+                <div class="character-search">
+                    <label for="character-search">@T("Soek karakters", "Search characters")</label>
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input id="character-search" @ref="SearchInput" type="search" disabled="@IsSaving"
+                               @bind="CharacterSearch" @bind:event="oninput"
+                               placeholder="@T("Naam of slug", "Name or slug")" />
+                        @if (CharacterSearch.Length > 0)
                         {
-                            var isSelected = Editor?.CharacterId == character.CharacterId;
-                            <li @key="character.CharacterId" data-item-id="@character.CharacterId">
-                                @if (Characters.Count > 1 && string.IsNullOrWhiteSpace(CharacterSearch))
-                                {
-                                    <div class="drag-handle" aria-hidden="true" title="@T($"Sleep {character.DisplayName} om te skuif", $"Drag {character.DisplayName} to move")">
-                                        <i class="fa-solid fa-grip-vertical"></i>
-                                    </div>
-                                    <input type="hidden" disabled="@IsSaving" @onchange="e => MoveInList(character.CharacterId, e.Value?.ToString())" />
-                                }
-                                @if (ViewMode == CharacterDisplayMode.Grid)
-                                {
-                                    <button type="button" disabled="@IsSaving"
-                                            class="characters-admin-grid-item @(isSelected ? "is-selected" : null)"
-                                            @onclick="() => SelectCharacter(character)">
-                                        <span class="characters-admin-grid-thumb-wrap">
-                                            <img class="characters-admin-grid-thumb"
-                                                 src="@ResolveCharacterAdminThumbnailPath(character)"
-                                                 alt=""
-                                                 width="192"
-                                                 height="192"
-                                                 loading="lazy"
-                                                 decoding="async"
-                                                 fetchpriority="low"
-                                                 onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
-                                            <span class="characters-admin-grid-badge">@BuildStatusLabel(character.Status)</span>
-                                        </span>
-
-                                        <span class="characters-admin-grid-copy">
-                                            <span class="characters-admin-grid-title">@character.DisplayName</span>
-                                            <span class="characters-admin-grid-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
-                                        </span>
-                                    </button>
-                                }
-                                else
-                                {
-                                    <button type="button" disabled="@IsSaving"
-                                            class="characters-admin-list-item @(isSelected ? "is-selected" : null)"
-                                            @onclick="() => SelectCharacter(character)">
-                                        <span class="characters-admin-list-copy">
-                                            <span class="characters-admin-list-title">@character.DisplayName</span>
-                                            <span class="characters-admin-list-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
-                                            <span class="characters-admin-list-status">@BuildStatusLabel(character.Status)</span>
-                                        </span>
-                                        <img class="characters-admin-list-preview"
-                                             src="@ResolveCharacterAdminThumbnailPath(character)"
-                                             alt=""
-                                             width="56"
-                                             height="56"
-                                             loading="lazy"
-                                             decoding="async"
-                                             fetchpriority="low"
-                                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
-                                    </button>
-                                }
-                            </li>
+                            <button type="button" class="icon-action" disabled="@IsSaving" @onclick="ClearSearchAsync"
+                                    aria-label="@T("Maak soektog skoon", "Clear search")">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
                         }
-                    </ol>
+                    </div>
+                </div>
+                <button type="button" class="toolbar-action refresh-action" disabled="@IsSaving" @onclick="ReloadAsync"
+                        aria-label="@T("Herlaai", "Refresh")" title="@T("Herlaai", "Refresh")">
+                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="toolbar-action create-action" disabled="@IsSaving" @onclick="BeginCreateCharacter">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    @T("Nuwe karakter", "New character")
+                </button>
+            </div>
+            <div class="character-options">
+                <div class="character-summary">
+                    @if (filtering)
+                    {
+                        <span class="result-count" role="status">@T($"{visibleCharacters.Length} van {Characters.Count} karakters", $"{visibleCharacters.Length} of {Characters.Count} characters")</span>
+                    }
+                    else
+                    {
+                        <span class="result-count">@(Characters.Count == 1 ? T("1 karakter", "1 character") : T($"{Characters.Count} karakters", $"{Characters.Count} characters"))</span>
+                        @if (!Ordering)
+                        {
+                            @OrderFeedback
+                        }
+                    }
+                </div>
+                @if (Characters.Count > 1)
+                {
+                    <button type="button" class="toolbar-action order-action" disabled="@IsSaving" @onclick="BeginOrdering"
+                            title="@T("Rangskik alle karakters", "Reorder all characters")">
+                        <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i>
+                        @T("Rangskik", "Reorder")
+                    </button>
                 }
-            </aside>
+                <div class="view-switch" role="group" aria-label="@T("Karakteraansig", "Character view")">
+                    <button type="button" class="icon-action" disabled="@IsSaving" aria-pressed="@(!isGrid ? "true" : "false")"
+                            aria-label="@T("Lys", "List")" title="@T("Lys", "List")"
+                            @onclick="() => SetViewModeAsync(CharacterDisplayMode.List)">
+                        <i class="fa-solid fa-list" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="icon-action" disabled="@IsSaving" aria-pressed="@(isGrid ? "true" : "false")"
+                            aria-label="@T("Beeldraster", "Image grid")" title="@T("Beeldraster", "Image grid")"
+                            @onclick="() => SetViewModeAsync(CharacterDisplayMode.Grid)">
+                        <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+            @if (visibleCharacters.Length == 0)
+            {
+                <div class="characters-admin-empty">
+                    <i class="fa-solid @(filtering ? "fa-magnifying-glass" : "fa-user-plus")" aria-hidden="true"></i>
+                    <strong>@(filtering ? T("Geen karakters gevind nie", "No characters found") : T("Nog geen karakters nie", "No characters yet"))</strong>
+                    @if (filtering)
+                    {
+                        <p>@T("Probeer ’n ander naam of slug.", "Try another name or slug.")</p>
+                        <button type="button" class="toolbar-action" @onclick="ClearSearchAsync">@T("Wys alle karakters", "Show all characters")</button>
+                    }
+                    else
+                    {
+                        <p>@T("Kies Nuwe karakter om die eerste een by te voeg.", "Choose New character to add the first one.")</p>
+                    }
+                </div>
+            }
+            else
+            {
+                @if (filtering && Characters.Count > 1)
+                {
+                    <p class="filter-hint">@T("Maak die soektog skoon om karakters te sleep.", "Clear the search to drag characters.")</p>
+                }
+                <ol class="characters-admin-items @(isGrid ? "characters-admin-grid" : "character-rows")" @ref="CharacterList">
+                    @foreach (var (character, position) in visibleCharacters)
+                    {
+                        var isSelected = Editor?.CharacterId == character.CharacterId;
+                        <li @key="character.CharacterId" data-item-id="@character.CharacterId" class="@(isSelected ? "is-selected" : null)">
+                            @if (Characters.Count > 1 && !filtering)
+                            {
+                                <div class="drag-handle" aria-hidden="true" title="@T($"Sleep {character.DisplayName} om te skuif", $"Drag {character.DisplayName} to move")">
+                                    <i class="fa-solid fa-grip-vertical"></i>
+                                </div>
+                                <input type="hidden" disabled="@IsSaving" @onchange="e => MoveInList(character.CharacterId, e.Value?.ToString())" />
+                            }
+                            <button type="button" class="character-item" disabled="@IsSaving" @onclick="() => SelectCharacter(character)"
+                                    title="@T($"Wysig {character.DisplayName}", $"Edit {character.DisplayName}")">
+                                <span class="character-position" aria-label="@T($"Posisie {position}", $"Position {position}")">@position</span>
+                                <span class="character-portrait">
+                                    @if (isGrid)
+                                    {
+                                        <img src="@ResolveCharacterAdminThumbnailPath(character)" alt="" width="192" height="192"
+                                             loading="lazy" decoding="async" fetchpriority="low"
+                                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                    }
+                                    else
+                                    {
+                                        <img src="@ResolveCharacterAdminThumbnailPath(character)" alt="" width="56" height="56"
+                                             loading="lazy" decoding="async" fetchpriority="low"
+                                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                    }
+                                </span>
+                                <span class="character-copy">
+                                    <strong>@character.DisplayName</strong>
+                                    <span>@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
+                                </span>
+                                <span class="character-status" data-status="@character.Status">@BuildStatusLabel(character.Status)</span>
+                                @if (isSelected)
+                                {
+                                    <i class="fa-solid fa-circle-check" aria-label="@T("Gekies", "Selected")"></i>
+                                }
+                                else if (!isGrid)
+                                {
+                                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ol>
+            }
         </div>
+        @if (Ordering)
+        {
+            <div class="character-order">
+                <AdminOrderEditor Title='@T("Rangskik karakters", "Reorder characters")'
+                                  Instructions='@T("Sleep ’n karakter aan die stippels, kies ’n posisie of gebruik die pyltjies.",
+                                                   "Drag a character by the dots, choose a position or use the arrows.")'
+                                  Items='@((PendingOrder ?? Characters).Select(c => new AdminOrderEditor.Item(c.CharacterId, c.DisplayName, BuildStatusLabel(c.Status))).ToArray())'
+                                  Language="@CurrentLanguageCode" Busy="IsSaving" Done="() => Ordering = false" Reorder="MoveCharacterAsync"
+                                  OrderStatus="@OrderFeedback" />
+            </div>
+        }
     }
 
     @if (Editor is not null)
@@ -195,38 +199,47 @@
                             </div>
                             <div class="characters-admin-editor-actions">
                                 <button type="button"
+                                        class="characters-admin-btn characters-admin-btn-secondary characters-admin-close-btn"
+                                        @onclick="CloseCharacterDialogAsync"
+                                        aria-label='@T("Sluit", "Close")'
+                                        title='@T("Sluit", "Close")'>
+                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                    <span>@T("Sluit", "Close")</span>
+                                </button>
+
+                                <button type="button"
                                         class="characters-admin-btn characters-admin-save-btn"
                                         @onclick="SaveCharacterAsync"
                                         disabled="@IsSaving"
                                         aria-label='@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))'
                                         title='@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))'>
                                     <i class="fa-solid @(IsSaving ? "fa-spinner fa-spin" : "fa-floppy-disk")" aria-hidden="true"></i>
-                                    <span class="sr-only">@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))</span>
-                                </button>
-
-                                <button type="button"
-                                        class="characters-admin-btn characters-admin-btn-secondary characters-admin-close-btn"
-                                        @onclick="CloseCharacterDialogAsync"
-                                        aria-label='@T("Sluit", "Close")'
-                                        title='@T("Sluit", "Close")'>
-                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                    <span class="sr-only">@T("Sluit", "Close")</span>
+                                    <span>@(IsSaving ? T("Stoor…", "Saving…") : T("Stoor", "Save"))</span>
                                 </button>
                             </div>
                         </div>
 
+                        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                        {
+                            <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(StatusMessage))
+                        {
+                            <p class="admin-feedback is-success" role="status">@StatusMessage</p>
+                        }
                         <div class="characters-admin-form-grid">
                             <section class="characters-admin-card">
                                 <h4>@T("Basies", "Basics")</h4>
 
                             <label class="characters-admin-field">
-                                <span>@T("Naam", "Name")</span>
-                                <input type="text" @bind="Editor.DisplayName" />
+                                <span>@T("Naam (vereis)", "Name (required)")</span>
+                                <input type="text" required @bind="Editor.DisplayName" />
                             </label>
 
                             <label class="characters-admin-field">
                                 <span>@T("Slug", "Slug")</span>
                                 <input type="text" @bind="Editor.Slug" />
+                                <small>@T("Laat leeg om die naam te gebruik.", "Leave blank to use the name.")</small>
                             </label>
 
                             <label class="characters-admin-field">
@@ -595,7 +608,7 @@
                             aria-label='@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))'
                             title='@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))'>
                         <i class="fa-solid @(IsSaving ? "fa-spinner fa-spin" : "fa-floppy-disk")" aria-hidden="true"></i>
-                        <span class="sr-only">@(IsSaving ? T("Stoor...", "Saving...") : T("Stoor karakter", "Save character"))</span>
+                        <span>@(IsSaving ? T("Stoor…", "Saving…") : T("Stoor", "Save"))</span>
                     </button>
                 </div>
             </DialogActions>
@@ -613,8 +626,32 @@
     [Parameter]
     public string CurrentLanguageCode { get; set; } = "af";
 
+    private RenderFragment OrderFeedback => @<div class="order-feedback" role="status">
+        @if (PendingOrder is not null)
+        {
+            @T("Stoor…", "Saving…")
+        }
+        else if (OrderSaved)
+        {
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            @(UndoMove is null ? T("Volgorde herstel", "Order restored") : T("Gestoor", "Saved"))
+            @if (UndoMove is not null)
+            {
+                <button type="button" @onclick="UndoOrderAsync" disabled="@IsSaving">
+                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> @T("Ontdoen", "Undo")
+                </button>
+            }
+        }
+        else if (Ordering)
+        {
+            @T("Stoor outomaties", "Auto-save on")
+        }
+    </div>;
+
     private bool Ordering;
     private bool OrderSaved;
+    private (Guid Source, Guid Target)? UndoMove;
+    private ElementReference SearchInput;
     private ElementReference CharacterList;
     private string? AttachedListId;
     private IReadOnlyList<AdminCharacterRecord>? PendingOrder;
@@ -650,14 +687,25 @@
         !string.IsNullOrWhiteSpace(CloudflareR2OptionsAccessor.Value.SecretAccessKey) &&
         !string.IsNullOrWhiteSpace(CloudflareR2OptionsAccessor.Value.PublicBaseUrl);
 
-    private IReadOnlyList<AdminCharacterRecord> FilteredCharacters =>
-        string.IsNullOrWhiteSpace(CharacterSearch)
-            ? PendingOrder ?? Characters
-            : Characters
-                .Where(character =>
-                    character.DisplayName.Contains(CharacterSearch, StringComparison.OrdinalIgnoreCase) ||
-                    character.Slug.Contains(CharacterSearch, StringComparison.OrdinalIgnoreCase))
+    private (AdminCharacterRecord Character, int Position)[] FilteredCharacters
+    {
+        get
+        {
+            var terms = CharacterSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return (PendingOrder ?? Characters)
+                .Select((character, index) => (Character: character, Position: index + 1))
+                .Where(row => terms.All(term =>
+                    row.Character.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    row.Character.Slug.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 .ToArray();
+        }
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        CharacterSearch = string.Empty;
+        await SearchInput.FocusAsync(preventScroll: true);
+    }
 
     private IReadOnlyList<AdminStoryRecord> FilteredStoryOptions =>
         string.IsNullOrWhiteSpace(RelatedStorySearch)
@@ -724,9 +772,7 @@
     private void BeginOrdering()
     {
         if (IsSaving || IsLoading || IsCharacterDialogOpen) return;
-        CharacterSearch = string.Empty;
         ErrorMessage = StatusMessage = null;
-        OrderSaved = false;
         Ordering = true;
     }
 
@@ -734,7 +780,12 @@
         !Ordering && string.IsNullOrWhiteSpace(CharacterSearch) && Guid.TryParse(destination, out var target)
             ? MoveCharacterAsync((source, target)) : Task.CompletedTask;
 
-    private async Task MoveCharacterAsync((Guid Source, Guid Target) move)
+    private Task MoveCharacterAsync((Guid Source, Guid Target) move) => SaveMoveAsync(move, undo: false);
+
+    private Task UndoOrderAsync() =>
+        UndoMove is { } move ? SaveMoveAsync(move, undo: true) : Task.CompletedTask;
+
+    private async Task SaveMoveAsync((Guid Source, Guid Target) move, bool undo)
     {
         if (IsSaving || IsLoading || IsCharacterDialogOpen) return;
         var items = AdminOrderEditor.MoveItem(Characters, move, c => c.CharacterId);
@@ -742,12 +793,14 @@
 
         PendingOrder = items;
         IsSaving = true;
-        OrderSaved = false;
         ErrorMessage = StatusMessage = null;
         try
         {
             if (await CharacterAdminService.ReorderCharactersAsync(SignedInEmail, items))
             {
+                // Restore the source to its original slot using the latest confirmed ranks.
+                var originalIndex = Characters.TakeWhile(c => c.CharacterId != move.Source).Count();
+                UndoMove = undo ? null : (move.Source, items[originalIndex].CharacterId);
                 Characters = items.Select((c, i) => c with { SortOrder = (i + 1) * 10 }).ToArray();
                 OrderSaved = true;
                 return;
@@ -763,6 +816,8 @@
             IsSaving = false;
         }
 
+        OrderSaved = false;
+        UndoMove = null;
         ErrorMessage = T("Kon nie die volgorde bevestig nie. Die vorige volgorde word gewys. Herlaai die karakters en probeer weer.",
                          "Could not confirm the order. Showing the previous order. Refresh the characters and try again.");
     }
@@ -770,6 +825,7 @@
     private async Task ReloadAsync()
     {
         OrderSaved = false;
+        UndoMove = null;
         IsLoading = true;
         ErrorMessage = null;
         StatusMessage = null;
@@ -867,16 +923,12 @@
         }
 
         IsCharacterDialogOpen = false;
+        ErrorMessage = null;
     }
 
-    private void SetViewMode(CharacterDisplayMode viewMode)
+    private async Task SetViewModeAsync(CharacterDisplayMode viewMode)
     {
         ViewMode = viewMode;
-        _ = SaveViewModeAsync(viewMode);
-    }
-
-    private async Task SaveViewModeAsync(CharacterDisplayMode viewMode)
-    {
         try
         {
             await JSRuntime.InvokeVoidAsync("localStorage.setItem", ViewModeStorageKey, viewMode.ToString());
@@ -1081,7 +1133,7 @@
             var originalImagePath = Editor.ImagePath;
             var originalMysteryImagePath = Editor.MysteryImagePath;
             var effectiveSlug = BuildEffectiveSlug(Editor.Slug, Editor.DisplayName);
-            if (string.IsNullOrWhiteSpace(effectiveSlug))
+            if (string.IsNullOrWhiteSpace(Editor.DisplayName) || string.IsNullOrWhiteSpace(effectiveSlug))
             {
                 ErrorMessage = T("Voeg asseblief eers 'n naam by.", "Please add a name first.");
                 return;

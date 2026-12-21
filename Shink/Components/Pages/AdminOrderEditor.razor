@@ -2,7 +2,14 @@
 
 <div class="order-actions">
     <strong>@Title</strong>
-    <span role="status">@T(Busy ? "Stoor…" : "Stoor outomaties", Busy ? "Saving…" : "Auto-save on")</span>
+    @if (OrderStatus is not null)
+    {
+        @OrderStatus
+    }
+    else
+    {
+        <span role="status">@T(Busy ? "Stoor…" : "Stoor outomaties", Busy ? "Saving…" : "Auto-save on")</span>
+    }
     <button type="button" disabled="@Busy" @onclick="Done">@T("Klaar", "Done")</button>
 </div>
 <p>@Instructions</p>
@@ -37,6 +44,7 @@
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Instructions { get; set; } = string.Empty;
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+    [Parameter] public RenderFragment? OrderStatus { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public string Language { get; set; } = "af";
     [Parameter] public EventCallback Done { get; set; }
