@@ -27,6 +27,11 @@ public interface ICharacterAdminService
         string? adminEmail,
         CancellationToken cancellationToken = default);
 
+    Task<bool> ReorderCharactersAsync(
+        string? adminEmail,
+        IReadOnlyList<AdminCharacterRecord> characters,
+        CancellationToken cancellationToken = default);
+
     Task<AdminOperationResult> SaveCharacterAsync(
         string? adminEmail,
         AdminCharacterSaveRequest request,

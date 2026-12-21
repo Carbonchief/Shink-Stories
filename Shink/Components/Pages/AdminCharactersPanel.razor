@@ -15,16 +15,18 @@
 @inject IOptions<CloudflareR2Options> CloudflareR2OptionsAccessor
 
 <section class="admin-section">
-    <div class="admin-section-head">
+    <div class="admin-section-head" hidden="@Ordering">
         <div class="admin-search">
             <input class="characters-admin-search"
                    type="search"
-                   @bind="CharacterSearch"
+                   disabled="@IsSaving"
+                   @bind="CharacterSearch" @bind:after="() => OrderSaved = false"
                    @bind:event="oninput"
                    placeholder="@T("Soek naam of slug", "Search name or slug")" />
             <div class="characters-admin-view-toggle" role="group" aria-label="@T("Karakteraansig", "Character view")">
                 <button type="button"
                         class="characters-admin-btn characters-admin-btn-secondary @(ViewMode == CharacterDisplayMode.List ? "is-active" : null)"
+                        disabled="@IsSaving"
                         aria-pressed="@(ViewMode == CharacterDisplayMode.List)"
                         aria-label='@T("Lys", "List")'
                         title='@T("Lys", "List")'
@@ -34,6 +36,7 @@
                 </button>
                 <button type="button"
                         class="characters-admin-btn characters-admin-btn-secondary @(ViewMode == CharacterDisplayMode.Grid ? "is-active" : null)"
+                        disabled="@IsSaving"
                         aria-pressed="@(ViewMode == CharacterDisplayMode.Grid)"
                         aria-label='@T("Beeldraster", "Image grid")'
                         title='@T("Beeldraster", "Image grid")'
@@ -44,6 +47,7 @@
             </div>
             <MudButton Class="characters-admin-new-action-btn"
                        Variant="Variant.Outlined"
+                       Disabled="@(IsLoading || IsSaving || Ordering)"
                        Color="Color.Primary"
                        OnClick="BeginCreateCharacter"
                        aria-label='@T("Nuwe karakter", "New character")'
@@ -52,6 +56,7 @@
             </MudButton>
             <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn"
                        Variant="Variant.Outlined"
+                       Disabled="@(IsLoading || IsSaving || Ordering)"
                        Color="Color.Primary"
                        OnClick="ReloadAsync"
                        aria-label='@T("Herlaai", "Refresh")'
@@ -77,72 +82,96 @@
             <h2>@T("Laai karakters...", "Loading characters...")</h2>
         </section>
     }
+    else if (Ordering)
+    {
+        <AdminOrderEditor Title='@T("Rangskik karakters", "Reorder characters")'
+                          Instructions='@T("Sleep ’n karakter aan die stippels, kies ’n posisie of gebruik die pyltjies.",
+                                           "Drag a character by the dots, choose a position or use the arrows.")'
+                          Items='@((PendingOrder ?? Characters).Select(c => new AdminOrderEditor.Item(c.CharacterId, c.DisplayName, BuildStatusLabel(c.Status))).ToArray())'
+                          Language="@CurrentLanguageCode" Busy="IsSaving" Done="() => Ordering = false" Reorder="MoveCharacterAsync" />
+    }
     else
     {
+        var visibleCharacters = FilteredCharacters;
         <div class="characters-admin-layout">
             <aside class="characters-admin-list">
                 <div class="characters-admin-list-header">
-                    <span>@FilteredCharacters.Count @T("karakters", "characters")</span>
+                    <button type="button" class="characters-admin-btn characters-admin-btn-secondary"
+                            disabled="@(IsSaving || Characters.Count < 2)" @onclick="BeginOrdering">
+                        @T("Rangskik karakters", "Reorder characters")
+                    </button>
+                    <span role="status">@(PendingOrder is not null ? T("Stoor…", "Saving…")
+                        : OrderSaved ? T("✓ Gestoor", "✓ Saved")
+                        : visibleCharacters.Count == 1 ? T("1 karakter", "1 character")
+                        : $"{visibleCharacters.Count} {T("karakters", "characters")}")</span>
                 </div>
 
-                @if (FilteredCharacters.Count == 0)
+                @if (visibleCharacters.Count == 0)
                 {
                     <p class="characters-admin-empty">@T("Geen karakters pas by jou soektog nie.", "No characters match your search.")</p>
                 }
-                else if (ViewMode == CharacterDisplayMode.Grid)
-                {
-                    <div class="characters-admin-grid">
-                        @foreach (var character in FilteredCharacters)
-                        {
-                            var isSelected = Editor?.CharacterId == character.CharacterId;
-                            <button type="button"
-                                    class="characters-admin-grid-item @(isSelected ? "is-selected" : null)"
-                                    @onclick="() => SelectCharacter(character)">
-                                <span class="characters-admin-grid-thumb-wrap">
-                                    <img class="characters-admin-grid-thumb"
-                                         src="@ResolveCharacterAdminThumbnailPath(character)"
-                                         alt=""
-                                         width="192"
-                                         height="192"
-                                         loading="lazy"
-                                         decoding="async"
-                                         fetchpriority="low"
-                                         onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
-                                    <span class="characters-admin-grid-badge">@BuildStatusLabel(character.Status)</span>
-                                </span>
-
-                                <span class="characters-admin-grid-copy">
-                                    <span class="characters-admin-grid-title">@character.DisplayName</span>
-                                    <span class="characters-admin-grid-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
-                                </span>
-                            </button>
-                        }
-                    </div>
-                }
                 else
                 {
-                    @foreach (var character in FilteredCharacters)
-                    {
-                        var isSelected = Editor?.CharacterId == character.CharacterId;
-                        <button type="button"
-                                class="characters-admin-list-item @(isSelected ? "is-selected" : null)"
-                                @onclick="() => SelectCharacter(character)">
-                            <span class="characters-admin-list-copy">
-                                <span class="characters-admin-list-title">@character.DisplayName</span>
-                                <span class="characters-admin-list-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
-                                <span class="characters-admin-list-status">@BuildStatusLabel(character.Status)</span>
-                            </span>
-                            <img class="characters-admin-list-preview"
-                                 src="@ResolveCharacterAdminThumbnailPath(character)"
-                                 alt=""
-                                 width="56"
-                                 height="56"
-                                 loading="lazy"
-                                 decoding="async"
-                                 fetchpriority="low"
-                                 onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
-                        </button>
-                    }
+                    <ol class="characters-admin-items @(ViewMode == CharacterDisplayMode.Grid ? "characters-admin-grid" : null)" @ref="CharacterList">
+                        @foreach (var character in visibleCharacters)
+                        {
+                            var isSelected = Editor?.CharacterId == character.CharacterId;
+                            <li @key="character.CharacterId" data-item-id="@character.CharacterId">
+                                @if (Characters.Count > 1 && string.IsNullOrWhiteSpace(CharacterSearch))
+                                {
+                                    <div class="drag-handle" aria-hidden="true" title="@T($"Sleep {character.DisplayName} om te skuif", $"Drag {character.DisplayName} to move")">
+                                        <i class="fa-solid fa-grip-vertical"></i>
+                                    </div>
+                                    <input type="hidden" disabled="@IsSaving" @onchange="e => MoveInList(character.CharacterId, e.Value?.ToString())" />
+                                }
+                                @if (ViewMode == CharacterDisplayMode.Grid)
+                                {
+                                    <button type="button" disabled="@IsSaving"
+                                            class="characters-admin-grid-item @(isSelected ? "is-selected" : null)"
+                                            @onclick="() => SelectCharacter(character)">
+                                        <span class="characters-admin-grid-thumb-wrap">
+                                            <img class="characters-admin-grid-thumb"
+                                                 src="@ResolveCharacterAdminThumbnailPath(character)"
+                                                 alt=""
+                                                 width="192"
+                                                 height="192"
+                                                 loading="lazy"
+                                                 decoding="async"
+                                                 fetchpriority="low"
+                                                 onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                            <span class="characters-admin-grid-badge">@BuildStatusLabel(character.Status)</span>
+                                        </span>
+
+                                        <span class="characters-admin-grid-copy">
+                                            <span class="characters-admin-grid-title">@character.DisplayName</span>
+                                            <span class="characters-admin-grid-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
+                                        </span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" disabled="@IsSaving"
+                                            class="characters-admin-list-item @(isSelected ? "is-selected" : null)"
+                                            @onclick="() => SelectCharacter(character)">
+                                        <span class="characters-admin-list-copy">
+                                            <span class="characters-admin-list-title">@character.DisplayName</span>
+                                            <span class="characters-admin-list-meta">@BuildCharacterCategoryLabel(character.CharacterCategory)</span>
+                                            <span class="characters-admin-list-status">@BuildStatusLabel(character.Status)</span>
+                                        </span>
+                                        <img class="characters-admin-list-preview"
+                                             src="@ResolveCharacterAdminThumbnailPath(character)"
+                                             alt=""
+                                             width="56"
+                                             height="56"
+                                             loading="lazy"
+                                             decoding="async"
+                                             fetchpriority="low"
+                                             onerror="this.onerror=null;this.src='/branding/schink-placeholder.png';this.classList.add('schink-image-placeholder');" />
+                                    </button>
+                                }
+                            </li>
+                        }
+                    </ol>
                 }
             </aside>
         </div>
@@ -584,6 +613,11 @@
     [Parameter]
     public string CurrentLanguageCode { get; set; } = "af";
 
+    private bool Ordering;
+    private bool OrderSaved;
+    private ElementReference CharacterList;
+    private string? AttachedListId;
+    private IReadOnlyList<AdminCharacterRecord>? PendingOrder;
     private bool IsLoading { get; set; } = true;
     private bool IsSaving { get; set; }
     private bool IsCharacterDialogOpen { get; set; }
@@ -618,7 +652,7 @@
 
     private IReadOnlyList<AdminCharacterRecord> FilteredCharacters =>
         string.IsNullOrWhiteSpace(CharacterSearch)
-            ? Characters
+            ? PendingOrder ?? Characters
             : Characters
                 .Where(character =>
                     character.DisplayName.Contains(CharacterSearch, StringComparison.OrdinalIgnoreCase) ||
@@ -656,6 +690,17 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!IsLoading && !Ordering && CharacterList.Id != AttachedListId)
+        {
+            AttachedListId = CharacterList.Id;
+            try
+            {
+                await AdminOrderEditor.EnableDraggingAsync(JSRuntime, CharacterList);
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException ex) { Logger.LogWarning(ex, "Could not enable character dragging."); }
+        }
+
         if (!firstRender)
         {
             return;
@@ -676,8 +721,55 @@
         }
     }
 
+    private void BeginOrdering()
+    {
+        if (IsSaving || IsLoading || IsCharacterDialogOpen) return;
+        CharacterSearch = string.Empty;
+        ErrorMessage = StatusMessage = null;
+        OrderSaved = false;
+        Ordering = true;
+    }
+
+    private Task MoveInList(Guid source, string? destination) =>
+        !Ordering && string.IsNullOrWhiteSpace(CharacterSearch) && Guid.TryParse(destination, out var target)
+            ? MoveCharacterAsync((source, target)) : Task.CompletedTask;
+
+    private async Task MoveCharacterAsync((Guid Source, Guid Target) move)
+    {
+        if (IsSaving || IsLoading || IsCharacterDialogOpen) return;
+        var items = AdminOrderEditor.MoveItem(Characters, move, c => c.CharacterId);
+        if (items is null) return;
+
+        PendingOrder = items;
+        IsSaving = true;
+        OrderSaved = false;
+        ErrorMessage = StatusMessage = null;
+        try
+        {
+            if (await CharacterAdminService.ReorderCharactersAsync(SignedInEmail, items))
+            {
+                Characters = items.Select((c, i) => c with { SortOrder = (i + 1) * 10 }).ToArray();
+                OrderSaved = true;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to save character order.");
+        }
+        finally
+        {
+            PendingOrder = null;
+            IsSaving = false;
+        }
+
+        ErrorMessage = T("Kon nie die volgorde bevestig nie. Die vorige volgorde word gewys. Herlaai die karakters en probeer weer.",
+                         "Could not confirm the order. Showing the previous order. Refresh the characters and try again.");
+    }
+
     private async Task ReloadAsync()
     {
+        OrderSaved = false;
         IsLoading = true;
         ErrorMessage = null;
         StatusMessage = null;
@@ -733,6 +825,7 @@
 
     private void BeginCreateCharacter()
     {
+        if (IsSaving || IsLoading || Ordering) return;
         ErrorMessage = null;
         StatusMessage = null;
         RelatedStorySearch = string.Empty;
@@ -744,6 +837,7 @@
 
     private void SelectCharacter(AdminCharacterRecord character)
     {
+        if (IsSaving || IsLoading || Ordering) return;
         ErrorMessage = null;
         StatusMessage = null;
         RelatedStorySearch = string.Empty;

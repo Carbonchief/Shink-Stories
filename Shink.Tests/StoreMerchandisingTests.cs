@@ -51,14 +51,17 @@ public sealed class StoreMerchandisingTests
     [DataRow("en", "Save order", "Move A up")]
     public async Task OrderEditorRendersLocalisedControlsWithBoundaries(string language, string save, string up)
     {
-        var item = new AdminStoreProductRecord(Guid.NewGuid(), "a", "A", null, "a.png", "A", null, 1, 10, true, false, null);
-        var html = await RenderAsync<AdminStoreOrderEditor>(new()
+        var item = new AdminOrderEditor.Item(Guid.NewGuid(), "A");
+        var html = await RenderAsync<AdminOrderEditor>(new()
         {
             ["Language"] = language,
-            ["Products"] = new[] { item, item with { StoreProductId = Guid.NewGuid(), Name = "B" } }
+            ["Title"] = "Order",
+            ["Instructions"] = "Drag",
+            ["Items"] = new[] { item, new AdminOrderEditor.Item(Guid.NewGuid(), "B", "Off") }
         });
         var document = new HtmlParser().ParseDocument(html);
         Assert.AreEqual(2, document.QuerySelectorAll("li .drag-handle").Length);
+        Assert.AreEqual("(Off)", document.QuerySelector("li:last-child small")!.TextContent);
         Assert.AreEqual(language == "af" ? "Sleep A om te skuif" : "Drag A to move",
             document.QuerySelector("li .drag-handle")!.GetAttribute("title"));
         Assert.IsFalse(document.Body!.TextContent.Contains(save));

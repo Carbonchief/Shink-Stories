@@ -69,7 +69,7 @@ export function enableDragging(list) {
             if (select instanceof HTMLSelectElement) {
                 select.selectedIndex = Array.prototype.indexOf.call(list.children, target);
             } else {
-                select.value = target.dataset.productId;
+                select.value = target.dataset.itemId;
             }
             select.dispatchEvent(new Event("change", { bubbles: true }));
         }, options);

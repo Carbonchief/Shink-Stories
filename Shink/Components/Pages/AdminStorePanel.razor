@@ -63,8 +63,11 @@
     }
     else if (Ordering)
     {
-        <AdminStoreOrderEditor Products="@(PendingOrder ?? Products)" Language="@CurrentLanguageCode" Busy="IsSaving"
-                               Done="() => Ordering = false" Reorder="MoveProductAsync" />
+        <AdminOrderEditor Title='@T("Rangskik produkte", "Reorder products")'
+                          Instructions='@T("Sleep ’n produk aan die stippels, kies ’n posisie of gebruik die pyltjies. Net aktiewe produkte verskyn in die winkel.",
+                                           "Drag a product by the dots, choose a position or use the arrows. Only active products appear in the shop.")'
+                          Items='@((PendingOrder ?? Products).Select(p => new AdminOrderEditor.Item(p.StoreProductId, p.Name, p.IsEnabled ? null : T("Af", "Off"))).ToArray())'
+                          Language="@CurrentLanguageCode" Busy="IsSaving" Done="() => Ordering = false" Reorder="MoveProductAsync" />
     }
     else
     {
@@ -90,7 +93,7 @@
                             var isSelected = Editor?.StoreProductId == product.StoreProductId;
                             var productImageUrl = ResolveStoreProductImageUrl(product);
                             var productImageFallbackUrl = ResolveStoreProductFallbackImageUrl(product.Slug);
-                            <li @key="product.StoreProductId" data-product-id="@product.StoreProductId">
+                            <li @key="product.StoreProductId" data-item-id="@product.StoreProductId">
                                 @if (Products.Count > 1 && string.IsNullOrWhiteSpace(ProductSearch))
                                 {
                                     <div class="drag-handle" aria-hidden="true" title="@T($"Sleep {product.Name} om te skuif", $"Drag {product.Name} to move")">
@@ -312,8 +315,7 @@
         AttachedListId = SidebarList.Id;
         try
         {
-            await using var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "/js/store-product-order.js");
-            await module.InvokeVoidAsync("enableDragging", SidebarList);
+            await AdminOrderEditor.EnableDraggingAsync(JSRuntime, SidebarList);
         }
         catch (JSDisconnectedException) { }
         catch (JSException ex) { Logger.LogWarning(ex, "Could not enable shop sidebar dragging."); }
@@ -326,15 +328,9 @@
 
     private async Task MoveProductAsync((Guid Source, Guid Target) move)
     {
-        var (source, target) = move;
-        if (IsSaving || IsLoading || source == target) return;
-        var items = Products.ToList();
-        var from = items.FindIndex(p => p.StoreProductId == source);
-        var to = items.FindIndex(p => p.StoreProductId == target);
-        if (from < 0 || to < 0) return;
-        var item = items[from];
-        items.RemoveAt(from);
-        items.Insert(to, item);
+        if (IsSaving || IsLoading) return;
+        var items = AdminOrderEditor.MoveItem(Products, move, p => p.StoreProductId);
+        if (items is null) return;
         PendingOrder = items;
         IsSaving = true;
         OrderSaved = false;

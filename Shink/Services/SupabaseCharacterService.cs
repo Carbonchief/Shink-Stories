@@ -411,6 +411,37 @@ public sealed partial class SupabaseCharacterService(
         }
     }
 
+    public async Task<bool> ReorderCharactersAsync(
+        string? adminEmail,
+        IReadOnlyList<AdminCharacterRecord> characters,
+        CancellationToken cancellationToken = default)
+    {
+        if (characters.Count is < 2 or > 1000 ||
+            characters.Any(character => character.CharacterId == Guid.Empty) ||
+            characters.DistinctBy(character => character.CharacterId).Count() != characters.Count ||
+            !await TryResolveAdminContextAsync(adminEmail, cancellationToken) ||
+            !TryBuildSupabaseBaseUri(out var baseUri) || ResolveSecretKey() is not { Length: > 0 } apiKey)
+        {
+            return false;
+        }
+
+        using var request = CreateJsonRequest(HttpMethod.Post, new Uri(baseUri, "rest/v1/rpc/reorder_story_characters"),
+            apiKey, new
+            {
+                character_ids = characters.Select(character => character.CharacterId),
+                expected_orders = characters.Select(character => character.SortOrder)
+            }, "return=minimal");
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Character reorder failed. Status={StatusCode}", (int)response.StatusCode);
+            return false;
+        }
+
+        InvalidateCharacterCache();
+        return true;
+    }
+
     public async Task<AdminOperationResult> SaveCharacterAsync(
         string? adminEmail,
         AdminCharacterSaveRequest request,

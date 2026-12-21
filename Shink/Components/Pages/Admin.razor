@@ -7,9 +7,6 @@
 @using Microsoft.Extensions.Options
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
-@using SixLabors.ImageSharp.Formats.Jpeg
-@using SixLabors.ImageSharp.Formats.Webp
-@using SixLabors.ImageSharp.Processing
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IAdminManagementService AdminManagementService
 @inject IStoryMediaStorageService StoryMediaStorageService
@@ -9846,52 +9843,18 @@
         }
 
         await using var sourceStream = coverFile.OpenReadStream(MaxImageUploadBytes);
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(sourceStream);
-        image.Mutate(operation =>
-        {
-            operation.AutoOrient();
-            operation.Resize(new ResizeOptions
-            {
-                Mode = SixLabors.ImageSharp.Processing.ResizeMode.Max,
-                Size = new SixLabors.ImageSharp.Size(GeneratedThumbnailMaxDimension, GeneratedThumbnailMaxDimension),
-                Sampler = KnownResamplers.Lanczos3
-            });
-        });
-
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IccProfile = null;
-        image.Metadata.XmpProfile = null;
-
-        var output = new MemoryStream();
+        using var input = new MemoryStream();
+        await sourceStream.CopyToAsync(input);
+        var webp = normalizedContentType is "image/png" or "image/webp";
+        var output = AdminImageCodec.CreateThumbnail(input, GeneratedThumbnailMaxDimension, GeneratedThumbnailQuality, webp);
         var baseFileName = Path.GetFileNameWithoutExtension(coverFile.Name);
         if (string.IsNullOrWhiteSpace(baseFileName))
         {
             baseFileName = "story-thumbnail";
         }
 
-        string fileName;
-        string contentType;
-
-        if (normalizedContentType is "image/png" or "image/webp")
-        {
-            fileName = $"{baseFileName}-thumb.webp";
-            contentType = "image/webp";
-            await image.SaveAsync(output, new WebpEncoder
-            {
-                Quality = GeneratedThumbnailQuality
-            });
-        }
-        else
-        {
-            fileName = $"{baseFileName}-thumb.jpg";
-            contentType = "image/jpeg";
-            await image.SaveAsync(output, new JpegEncoder
-            {
-                Quality = GeneratedThumbnailQuality
-            });
-        }
-
-        output.Position = 0;
+        var fileName = webp ? $"{baseFileName}-thumb.webp" : $"{baseFileName}-thumb.jpg";
+        var contentType = webp ? "image/webp" : "image/jpeg";
         return new GeneratedThumbnailUpload(fileName, contentType, output);
     }
 

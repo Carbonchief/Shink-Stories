@@ -7,6 +7,8 @@
     gap: 1rem;
 }
 
+.admin-section-head[hidden] { display: none; }
+
 .admin-section-head {
     display: flex;
     flex-wrap: wrap;
@@ -306,13 +308,69 @@
     align-self: stretch;
 }
 
-.characters-admin-grid {
+.characters-admin-items {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    margin: 0;
+    padding: 3px;
+    list-style: none;
+    max-height: 65vh;
+    overflow: auto;
+}
+
+.characters-admin-items > li {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.characters-admin-items button { min-width: 0; overflow-wrap: anywhere; }
+
+.drag-handle {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    min-height: 44px;
+    font-size: 1.2rem;
+    color: var(--admin-muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.drag-handle:hover, .dragging .drag-handle { color: #8dc66f; }
+.dragging .drag-handle { cursor: grabbing; }
+.dragging button { background: var(--admin-selected-row); }
+li:has(input:disabled) .drag-handle { opacity: .45; cursor: default; }
+.drop-before { box-shadow: 0 -3px #8dc66f; }
+.drop-after { box-shadow: 0 3px #8dc66f; }
+
+.characters-admin-grid .drag-handle {
+    position: absolute;
+    z-index: 1;
+    top: 4px;
+    left: 4px;
+    width: 40px;
+    background: rgba(9, 14, 19, 0.82);
+    border-radius: 10px;
+}
+
+.characters-admin-grid .drop-before { box-shadow: -3px 0 #8dc66f; }
+.characters-admin-grid .drop-after { box-shadow: 3px 0 #8dc66f; }
+
+.characters-admin-grid {
     gap: 0.75rem;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .characters-admin-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     font-size: 0.9rem;
     color: var(--admin-muted);
     font-weight: 700;
@@ -794,6 +852,6 @@
     }
 
     .characters-admin-grid {
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
     }
 }

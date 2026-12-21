@@ -6,11 +6,6 @@
 @using Microsoft.JSInterop
 @using Shink.Components.Shared
 @using Shink.Services
-@using SixLabors.ImageSharp
-@using SixLabors.ImageSharp.Formats.Jpeg
-@using SixLabors.ImageSharp.Formats.Png
-@using SixLabors.ImageSharp.Formats.Webp
-@using SixLabors.ImageSharp.PixelFormats
 @inject ILandingPageAdminService LandingPageAdminService
 @inject IStoryMediaStorageService StoryMediaStorageService
 @inject IOptions<CloudflareR2Options> CloudflareR2OptionsAccessor
@@ -955,38 +950,16 @@
             await source.CopyToAsync(buffer, cancellationToken);
             buffer.Position = 0;
 
-            var decoderOptions = new SixLabors.ImageSharp.Formats.DecoderOptions
+            cancellationToken.ThrowIfCancellationRequested();
+            using var decoded = AdminImageCodec.Decode(buffer, MaxImagePixelCount, out var format, out _);
+            cancellationToken.ThrowIfCancellationRequested();
+            var (contentType, extension) = format switch
             {
-                MaxFrames = 1,
-                SkipMetadata = true
+                SkiaSharp.SKEncodedImageFormat.Jpeg => ("image/jpeg", ".jpg"),
+                SkiaSharp.SKEncodedImageFormat.Png => ("image/png", ".png"),
+                SkiaSharp.SKEncodedImageFormat.Webp => ("image/webp", ".webp"),
+                _ => throw new InvalidOperationException("unsupported_image_format")
             };
-            var format = await Image.DetectFormatAsync(decoderOptions, buffer, cancellationToken);
-            if (format is null ||
-                (format != JpegFormat.Instance && format != PngFormat.Instance && format != WebpFormat.Instance))
-            {
-                throw new InvalidOperationException("unsupported_image_format");
-            }
-
-            buffer.Position = 0;
-            var imageInfo = await Image.IdentifyAsync(decoderOptions, buffer, cancellationToken);
-            if (imageInfo is null || imageInfo.Width <= 0 || imageInfo.Height <= 0 ||
-                (long)imageInfo.Width * imageInfo.Height > MaxImagePixelCount)
-            {
-                throw new InvalidOperationException("image_dimensions_invalid");
-            }
-
-            buffer.Position = 0;
-            using var decoded = await Image.LoadAsync<Rgba32>(decoderOptions, buffer, cancellationToken);
-            if (decoded.Width != imageInfo.Width || decoded.Height != imageInfo.Height)
-            {
-                throw new InvalidOperationException("image_decode_failed");
-            }
-
-            var (contentType, extension) = format == JpegFormat.Instance
-                ? ("image/jpeg", ".jpg")
-                : format == PngFormat.Instance
-                    ? ("image/png", ".png")
-                    : ("image/webp", ".webp");
 
             buffer.Position = 0;
             return new ValidatedLandingImage(buffer, contentType, extension);
