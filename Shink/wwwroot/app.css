@@ -1223,7 +1223,7 @@ body.schink-night-mode .luister-page-shell .luister-playlist-link {
 .mud-dialog.admin-solid-dialog .mud-tabs-scroll-wrapper,
 .mud-dialog.admin-solid-dialog .mud-tabs-tabbar-content,
 .mud-dialog.admin-solid-dialog .mud-tabs-panels,
-.mud-dialog.admin-solid-dialog .mud-tab-panel {
+.mud-dialog.admin-solid-dialog .mud-tab-panel:not(.mud-tab) {
     background: #16212d !important;
     color: #eaf1f8 !important;
 }

@@ -132,7 +132,7 @@
                                 </div>
                                 <input type="hidden" disabled="@IsSaving" @onchange="e => MoveInList(character.CharacterId, e.Value?.ToString())" />
                             }
-                            <button type="button" class="character-item" disabled="@IsSaving" @onclick="() => SelectCharacter(character)"
+                            <button type="button" class="character-item" aria-current="@(isSelected ? "true" : null)" disabled="@IsSaving" @onclick="() => SelectCharacter(character)"
                                     title="@T($"Wysig {character.DisplayName}", $"Edit {character.DisplayName}")">
                                 <span class="character-position" aria-label="@T($"Posisie {position}", $"Position {position}")">@position</span>
                                 <span class="character-portrait">

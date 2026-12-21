@@ -10,7 +10,14 @@
     border-radius: 16px;
     background: var(--admin-surface);
     color: var(--admin-text);
-    padding: 0.8rem;
+    padding: 1rem;
+}
+
+.admin-referrals-panel .admin-icon-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
 }
 
 .admin-referrals-panel .admin-section-head h2 {
@@ -36,11 +43,11 @@
 .admin-referrals-summary {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .85rem;
+    gap: 1rem;
 }
 
 .admin-referrals-summary article,
-.admin-referrals-create-card,
+.admin-referrals-panel ::deep .admin-referrals-create-card,
 .admin-referrals-card {
     border: 1px solid var(--referral-border);
     border-radius: 16px;
@@ -67,7 +74,7 @@
     font-size: 1.8rem;
 }
 
-.admin-referrals-create-card {
+.admin-referrals-panel ::deep .admin-referrals-create-card {
     display: grid;
     gap: 1rem;
     padding: 1.15rem;
@@ -90,7 +97,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     align-items: end;
-    gap: .85rem;
+    gap: 1rem;
 }
 
 .admin-referrals-field,
@@ -119,7 +126,7 @@
 
 .admin-referrals-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
     gap: 1rem;
 }
 
@@ -190,7 +197,7 @@
         grid-template-columns: 1fr;
     }
 
-    .admin-referrals-form-grid .admin-action-btn {
+    .admin-referrals-form-grid .admin-create-action {
         width: 100%;
     }
 }

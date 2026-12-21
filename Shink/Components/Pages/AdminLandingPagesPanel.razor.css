@@ -5,7 +5,7 @@
     border: 1px solid var(--admin-border, #304457);
     border-radius: 16px;
     background: var(--admin-surface, #16212d);
-    padding: 0.8rem;
+    padding: 1rem;
 }
 
 .landing-admin .landing-admin-heading h2 {
@@ -51,6 +51,9 @@
 }
 
 .landing-admin-layout {
+    color-scheme: light;
+    --admin-focus: #087467;
+    --admin-muted: #51626b;
     display: grid;
     grid-template-columns: minmax(220px, 285px) minmax(0, 1fr);
     align-items: start;

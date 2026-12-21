@@ -237,6 +237,9 @@ public static class AdminGridFilterLogic
 
 public static class AdminSubscriberManagementLogic
 {
+    internal static bool IsValidSubscriberPassword(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length is >= 6 and <= 200;
+
     private static readonly string[] SubscriberCsvHeaders =
     [
         "Email",

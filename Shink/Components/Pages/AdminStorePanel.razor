@@ -16,21 +16,24 @@
 <section class="admin-section store-admin-section">
     <div class="admin-section-head" hidden="@Ordering">
         <div class="admin-search store-admin-actions">
-            <input class="store-admin-search"
-                   type="search" disabled="@(PendingOrder is not null)"
-                   @bind="ProductSearch" @bind:after="() => OrderSaved = false"
-                   @bind:event="oninput"
-                   placeholder="@T("Soek naam of slug", "Search name or slug")" />
+            <label class="admin-tool-field">
+                <span>@T("Soek produkte", "Search products")</span>
+                <input class="store-admin-search"
+                       type="search" disabled="@(PendingOrder is not null)"
+                       @bind="ProductSearch" @bind:after="() => OrderSaved = false"
+                       @bind:event="oninput"
+                       placeholder="@T("Soek naam of slug", "Search name or slug")" />
+            </label>
 
-            <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn store-admin-icon-btn"
-                       Variant="Variant.Outlined"
+            <MudButton Class="admin-create-action"
+                       Variant="Variant.Filled"
                        Color="Color.Primary"
                        OnClick="BeginCreateProductAsync"
                        Disabled="@(Ordering || IsLoading || IsSaving)"
                        aria-label='@T("Nuwe produk", "New product")'
                        title='@T("Nuwe produk", "New product")'>
                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                <span class="sr-only">@T("Nuwe produk", "New product")</span>
+                <span>@T("Nuwe produk", "New product")</span>
             </MudButton>
 
             <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn store-admin-icon-btn"
@@ -48,11 +51,11 @@
 
     @if (!string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <p class="admin-feedback is-error">@ErrorMessage</p>
+        <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
     }
     else if (!string.IsNullOrWhiteSpace(StatusMessage))
     {
-        <p class="admin-feedback is-success">@StatusMessage</p>
+        <p class="admin-feedback is-success" role="status">@StatusMessage</p>
     }
 
     @if (IsLoading)
@@ -84,7 +87,11 @@
                 <ol class="store-admin-list" @ref="SidebarList">
                     @if (FilteredProducts.Count == 0)
                     {
-                        <li class="store-admin-empty">@T("Geen produkte pas by jou soektog nie.", "No products match your search.")</li>
+                        <li class="store-admin-empty">
+                            @(Products.Count == 0
+                                ? T("Kies Nuwe produk om jou eerste produk by te voeg.", "Select New product to add your first product.")
+                                : T("Geen produkte gevind nie. Probeer ’n ander naam.", "No products found. Try another name."))
+                        </li>
                     }
                     else
                     {
@@ -103,6 +110,7 @@
                                 }
                                 <button type="button"
                                         class="store-admin-list-item @(isSelected ? "is-selected" : null)"
+                                        aria-current="@(isSelected ? "true" : null)"
                                         disabled="@IsSaving"
                                         @onclick="() => SelectProductAsync(product)">
                                     <img class="store-admin-list-image"

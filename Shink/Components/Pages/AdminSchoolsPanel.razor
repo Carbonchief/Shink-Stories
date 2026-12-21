@@ -22,11 +22,11 @@ else
 {
     @if (!string.IsNullOrWhiteSpace(StatusMessage))
     {
-        <p class="admin-feedback is-success">@StatusMessage</p>
+        <p class="admin-feedback is-success" role="status">@StatusMessage</p>
     }
     else if (!string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <p class="admin-feedback is-error">@ErrorMessage</p>
+        <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
     }
 
     <section class="admin-section admin-schools-panel">
@@ -36,15 +36,15 @@ else
                 <p>@T("Stel skoolrekeninge, pakkette en admin toegang op.", "Set up school accounts, packages, and admin access.")</p>
             </div>
             <div class="admin-schools-actions">
-                <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
-                           Variant="Variant.Outlined"
+                <MudButton Class="admin-create-action"
+                           Variant="Variant.Filled"
                            Color="Color.Primary"
                            OnClick="StartNewSchool"
                            Disabled="@(IsSaving || IsSeatActionBusy)"
                            aria-label='@T("Nuwe skool", "New school")'
                            title='@T("Nuwe skool", "New school")'>
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                    <span class="admin-btn-text">@T("Nuwe skool", "New school")</span>
+                    <span>@T("Nuwe skool", "New school")</span>
                 </MudButton>
                 <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
                            Variant="Variant.Outlined"
@@ -68,7 +68,7 @@ else
 
                 @if (Snapshot.Schools.Count == 0)
                 {
-                    <p class="admin-schools-empty">@T("Geen skole is nog opgestel nie.", "No schools have been set up yet.")</p>
+                    <p class="admin-schools-empty">@T("Kies Nuwe skool om jou eerste skool op te stel.", "Select New school to set up your first school.")</p>
                 }
                 else
                 {
@@ -77,6 +77,7 @@ else
                         {
                             <button type="button"
                                     class="admin-schools-row @(IsSelected(school) ? "is-selected" : null)"
+                                    aria-current="@(IsSelected(school) ? "true" : null)"
                                     disabled="@(IsSaving || IsSeatActionBusy)"
                                     @onclick="() => SelectSchoolAsync(school)">
                                 <span class="admin-schools-row-main">
@@ -319,7 +320,7 @@ else
             }
             else if (!string.IsNullOrWhiteSpace(StatsErrorMessage))
             {
-                <p class="admin-feedback is-error">@StatsErrorMessage</p>
+                <p class="admin-feedback is-error" role="alert">@StatsErrorMessage</p>
             }
             else if (SeatStats is null)
             {

@@ -18,26 +18,33 @@
 <section class="admin-section" inert="@(IsSaving || IsDeleting || changingEditor || IsUploadingMedia || IsUploadingVideo || IsLoading)">
     <div class="admin-section-head">
         <div class="admin-search">
-            <input class="blog-admin-search"
-                   type="search"
-                   @bind="PostSearch"
-                   @bind:event="oninput" @bind:after="SearchPostsAsync"
-                   placeholder="@T("Soek titel of slug", "Search title or slug")" />
+            <label class="admin-tool-field">
+                <span>@T("Soek blogplasings", "Search posts")</span>
+                <input class="blog-admin-search"
+                       type="search"
+                       @bind="PostSearch"
+                       @bind:event="oninput" @bind:after="SearchPostsAsync"
+                       placeholder="@T("Soek titel of slug", "Search title or slug")" />
+            </label>
 
-            <select class="blog-admin-filter" @bind="StatusFilter" @bind:after="FilterPostsAsync">
-                <option value="all">@T("Alle statusse", "All statuses")</option>
-                <option value="draft">@T("Konsepte", "Drafts")</option>
-                <option value="published">@T("Gepubliseer", "Published")</option>
-                <option value="scheduled">@T("Geskeduleer", "Scheduled")</option>
-            </select>
+            <label class="admin-tool-field is-filter">
+                <span>@T("Status", "Status")</span>
+                <select class="blog-admin-filter" @bind="StatusFilter" @bind:after="FilterPostsAsync">
+                    <option value="all">@T("Alle statusse", "All statuses")</option>
+                    <option value="draft">@T("Konsepte", "Drafts")</option>
+                    <option value="published">@T("Gepubliseer", "Published")</option>
+                    <option value="scheduled">@T("Geskeduleer", "Scheduled")</option>
+                </select>
+            </label>
 
-            <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn blog-admin-new-action-btn"
-                       Variant="Variant.Outlined"
+            <MudButton Class="admin-create-action"
+                       Variant="Variant.Filled"
                        Color="Color.Primary"
                        OnClick="BeginCreatePost"
                        aria-label='@T("Nuwe blog", "New post")'
                        title='@T("Nuwe blog", "New post")'>
                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span>@T("Nuwe blog", "New post")</span>
             </MudButton>
 
             <MudButton Class="admin-btn admin-btn-secondary admin-icon-btn blog-admin-refresh-action-btn"
@@ -54,11 +61,11 @@
 
     @if (!string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <p class="admin-feedback is-error">@ErrorMessage</p>
+        <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
     }
     else if (!string.IsNullOrWhiteSpace(StatusMessage))
     {
-        <p class="admin-feedback is-success">@StatusMessage</p>
+        <p class="admin-feedback is-success" role="status">@StatusMessage</p>
     }
 
     @if (IsLoading)
@@ -84,7 +91,11 @@
                 }
                 else if (PostPage.Items.Count == 0)
                 {
-                    <p class="blog-admin-empty">@T("Geen blog plasings pas by jou soektog nie.", "No blog posts match your search.")</p>
+                    <p class="blog-admin-empty">
+                        @(string.IsNullOrWhiteSpace(PostSearch) && StatusFilter == "all"
+                            ? T("Kies Nuwe blog om jou eerste plasing te skryf.", "Select New post to write your first post.")
+                            : T("Geen plasings gevind nie. Verander die soektog of status.", "No posts found. Change the search or status."))
+                    </p>
                 }
                 else
                 {
@@ -93,6 +104,7 @@
                         var isSelected = Editor?.PostId == post.PostId;
                         <button type="button"
                                 @key="post.PostId" class="blog-admin-list-item @(isSelected ? "is-selected" : null)"
+                                aria-current="@(isSelected ? "true" : null)"
                                 @onclick="() => SelectPost(post)">
                             <span class="blog-admin-list-copy">
                                 <span class="blog-admin-list-title">@post.Title</span>

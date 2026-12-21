@@ -140,18 +140,10 @@
     transform: none;
 }
 
-::deep .admin-settings-compact-save.mud-button-root {
+.admin-settings-card ::deep .admin-settings-save {
     justify-self: start;
-    width: 40px !important;
-    min-width: 40px !important;
-    max-width: 40px;
-    padding-inline: 0 !important;
-    background: rgba(144, 202, 249, 0.12) !important;
-    color: #bfe8ff !important;
-}
-
-::deep .admin-settings-compact-save.mud-button-root:hover {
-    background: rgba(144, 202, 249, 0.2) !important;
+    border: 1px solid var(--admin-border-strong);
+    padding-inline: 1rem;
 }
 
 .admin-btn-text {

@@ -259,7 +259,7 @@
                                                         </label>
                                                         <label class="landing-field">
                                                             <span>@T("Prentskakel (opsioneel)", "Image link (optional)")</span>
-                                                            <input type="text" maxlength="2048" @bind="block.Url" @bind:after="MarkChanged" placeholder="https://... or /luister" />
+                                                            <input type="text" maxlength="2048" @bind="block.Url" @bind:after="MarkChanged" placeholder='@T("https://... of /luister", "https://... or /luister")' />
                                                         </label>
                                                         <label class="landing-field">
                                                             <span>@T("Vorm", "Shape")</span>
@@ -313,7 +313,7 @@
                                                         {
                                                             <label class="landing-field">
                                                                 <span>@T("Skakel", "Link")</span>
-                                                                <input type="text" maxlength="2048" @bind="block.Url" @bind:after="MarkChanged" placeholder="https://... or /luister" />
+                                                                <input type="text" maxlength="2048" @bind="block.Url" @bind:after="MarkChanged" placeholder='@T("https://... of /luister", "https://... or /luister")' />
                                                             </label>
                                                         }
                                                         <div class="landing-color-row">

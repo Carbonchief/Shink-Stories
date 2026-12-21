@@ -21,11 +21,11 @@ else
 {
     @if (!string.IsNullOrWhiteSpace(StatusMessage))
     {
-        <p class="admin-feedback is-success">@StatusMessage</p>
+        <p class="admin-feedback is-success" role="status">@StatusMessage</p>
     }
     else if (!string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <p class="admin-feedback is-error">@ErrorMessage</p>
+        <p class="admin-feedback is-error" role="alert">@ErrorMessage</p>
     }
 
     <section class="admin-section">
@@ -66,7 +66,7 @@ else
                         ? T("Tans aktief: geldige kodes kan toegang onmiddellik aktiveer sonder PayStack.", "Currently active: valid codes can activate access immediately without PayStack.")
                         : T("Tans afgeskakel: gebruikers moet steeds deur die gewone betaling vloei gaan.", "Currently disabled: users must still go through the normal payment flow."))
                 </p>
-                <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-settings-compact-save"
+                <MudButton Class="admin-icon-btn admin-action-btn admin-settings-save"
                            Variant="Variant.Text"
                            Color="Color.Primary"
                            OnClick="SaveSettingsAsync"
@@ -74,6 +74,7 @@ else
                            aria-label='@T("Stoor instellings", "Save settings")'
                            title='@T("Stoor instellings", "Save settings")'>
                     <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                    <span>@(IsSavingSettings ? T("Stoor…", "Saving…") : T("Stoor instellings", "Save settings"))</span>
                 </MudButton>
             </div>
         </div>
@@ -183,24 +184,14 @@ else
                 <p>@T("Bestuur hoofkodes hier en maak elke kode oop om sy subkodes te sien.", "Manage parent codes here and open each code to view its subcodes.")</p>
             </div>
             <div class="admin-settings-actions">
-                <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
-                           Variant="Variant.Outlined"
+                <MudButton Class="admin-create-action"
+                           Variant="Variant.Filled"
                            Color="Color.Primary"
                            OnClick="StartNewCode"
                            aria-label='@T("Nuwe kode", "New code")'
                            title='@T("Nuwe kode", "New code")'>
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                    <span class="admin-btn-text">@T("Nuwe kode", "New code")</span>
-                </MudButton>
-                <MudButton Class="admin-icon-btn admin-action-btn"
-                           Variant="Variant.Outlined"
-                           Color="Color.Secondary"
-                           OnClick="ImportWordPressCodesAsync"
-                           Disabled="@IsImportingWordPressCodes"
-                           aria-label='@T("Voer uit WordPress in", "Import from WordPress")'
-                           title='@T("Voer uit WordPress in", "Import from WordPress")'>
-                    <i class="fa-solid fa-file-import" aria-hidden="true"></i>
-                    <span class="admin-btn-text">@T("Voer uit WordPress in", "Import from WordPress")</span>
+                    <span>@T("Nuwe kode", "New code")</span>
                 </MudButton>
             </div>
         </div>
@@ -208,6 +199,7 @@ else
         <div class="admin-settings-card">
             <MudTextField T="string"
                           @bind-Value="DiscountCodeSearch"
+                          Label='@T("Soek kodes", "Search codes")'
                           @bind-Value:after="SearchDiscountEmailsAsync" DebounceInterval="250"
                           Placeholder='@T("Soek hoofkode, subkode of e-pos", "Search parent code, subcode, or email")'
                           Variant="Variant.Outlined"
@@ -633,7 +625,7 @@ else
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-settings-dialog-actions-row">
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
                                    ButtonType="ButtonType.Button"
@@ -642,8 +634,9 @@ else
                                    aria-label='@T("Maak toe", "Close")'
                                    title='@T("Maak toe", "Close")'>
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            <span>@T("Maak toe", "Close")</span>
                         </MudButton>
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    ButtonType="ButtonType.Button"
@@ -652,6 +645,7 @@ else
                                    aria-label='@T("Stoor kode", "Save code")'
                                    title='@T("Stoor kode", "Save code")'>
                             <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                            <span>@(IsSavingCode ? T("Stoor…", "Saving…") : T("Stoor kode", "Save code"))</span>
                         </MudButton>
                     </div>
                 </DialogActions>
@@ -667,7 +661,6 @@ else
     private bool IsSavingSettings { get; set; }
     private bool IsSavingSubscriptionType { get; set; }
     private bool IsSavingCode { get; set; }
-    private bool IsImportingWordPressCodes { get; set; }
     private string? ErrorMessage { get; set; }
     private string? StatusMessage { get; set; }
     private Dictionary<string, string> tierNames = new(StringComparer.OrdinalIgnoreCase);
@@ -1246,39 +1239,6 @@ else
         finally
         {
             IsSavingCode = false;
-        }
-    }
-
-    private async Task ImportWordPressCodesAsync()
-    {
-        var effectiveAdminEmail = await ResolveAdminEmailAsync();
-        if (string.IsNullOrWhiteSpace(effectiveAdminEmail))
-        {
-            SetError(T(
-                "Kon nie jou admin rekening vir hierdie paneel bepaal nie.",
-                "Could not resolve your admin account for this panel."));
-            return;
-        }
-
-        IsImportingWordPressCodes = true;
-        ClearMessages();
-        try
-        {
-            var result = await AdminManagementService.ImportWordPressSubscriptionDiscountCodesAsync(effectiveAdminEmail);
-            if (result.IsSuccess)
-            {
-                SetStatus(T("WordPress kodes is ingevoer en verfris.", "WordPress codes were imported and refreshed."));
-                Snackbar.Add(StatusMessage!, Severity.Success);
-                await LoadAsync(effectiveAdminEmail, preserveTierDrafts: true);
-            }
-            else
-            {
-                SetError(result.ErrorMessage ?? T("Kon nie WordPress kodes nou invoer nie.", "Could not import WordPress codes right now."));
-            }
-        }
-        finally
-        {
-            IsImportingWordPressCodes = false;
         }
     }
 

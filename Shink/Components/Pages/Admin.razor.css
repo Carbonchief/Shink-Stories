@@ -1,4 +1,4 @@
-.admin-page {
+.admin-workspace {
     --admin-bg: #10161e;
     --admin-surface: #16212d;
     --admin-surface-soft: #1b2836;
@@ -16,10 +16,34 @@
     --admin-input-border: #49657d;
     --admin-pager-text: #ffffff;
     --admin-pager-disabled: color-mix(in srgb, #ffffff 46%, #8092a3);
+    --admin-accent: #ffb665;
+    --admin-focus: #88dfce;
+    --admin-shadow: 0 1px 3px #09111a24, 0 8px 24px #09111a12;
+    --mud-palette-surface: var(--admin-surface-soft);
+    --mud-palette-text-primary: var(--admin-text);
+    --mud-palette-text-secondary: var(--admin-muted);
+    --mud-palette-action-default: var(--admin-text);
+    --mud-palette-action-disabled: #a1b2c4;
+    --mud-palette-action-disabled-background: #2c3c4d;
+    --mud-palette-primary: var(--admin-focus);
+    --mud-palette-primary-rgb: 136, 223, 206;
+    --mud-palette-primary-text: #102a29;
+    --mud-palette-primary-darken: #72cebd;
+    --mud-palette-secondary: var(--admin-accent);
+    --mud-palette-secondary-text: #17212d;
+    --mud-palette-error: #ffabab;
+    --mud-palette-warning: #ffcd82;
+    --mud-palette-lines-default: var(--admin-border);
+    --mud-palette-table-lines: var(--admin-grid-line);
+    color-scheme: dark;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-page {
     --admin-page-inline-pad: clamp(0.75rem, 1.8vw, 1.5rem);
 
     width: 100%;
-    max-width: none;
+    grid-template-columns: minmax(0, 1fr);
     padding-inline-start: max(var(--admin-page-inline-pad), calc(env(safe-area-inset-left, 0px) + var(--admin-page-inline-pad)));
     padding-inline-end: max(var(--admin-page-inline-pad), calc(env(safe-area-inset-right, 0px) + var(--admin-page-inline-pad)));
     box-sizing: border-box;
@@ -28,45 +52,42 @@
     gap: 1rem;
     color: var(--admin-text);
     max-width: 100%;
-    overflow-x: hidden;
-    overflow-x: clip;
-}
-
-.admin-hero {
-    border: 1px solid var(--admin-border-strong);
-    border-radius: 16px;
-    padding: 1rem;
-    background: linear-gradient(180deg, #1b2a39 0%, #142131 100%);
-    color: var(--admin-text);
 }
 
 .admin-hero-top {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.8rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 16px;
+    background: linear-gradient(110deg, #1b3040, #142131);
+    box-shadow: var(--admin-shadow);
 }
 
 .admin-hero h1 {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin: 0;
-    font-size: clamp(1.55rem, 2.4vw, 2.2rem);
+    font-size: clamp(1.125rem, 2vw, 1.75rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
 }
 
-.admin-hero p {
-    margin: 0.38rem 0 0;
-    color: var(--admin-muted);
+.admin-hero i {
+    color: var(--admin-focus);
+    font-size: 0.82em;
 }
 
 .admin-language {
-    display: grid;
-    gap: 0.25rem;
-    min-width: 170px;
+    width: 10rem;
 }
 
 .admin-language ::deep .mud-input-control {
     margin: 0;
-    min-width: 170px;
 }
 
 .admin-state {
@@ -148,130 +169,69 @@
     max-width: 100%;
 }
 
-.admin-tabs {
+/* MudBlazor renders editor tabs through the dialog provider, outside .admin-page. */
+.admin-workspace ::deep .mud-tabs,
+.admin-workspace ::deep .mud-tabs-panels,
+.admin-workspace ::deep [role="tabpanel"] {
     min-width: 0;
     max-width: 100%;
 }
 
-.admin-tabs-shell ::deep .mud-tabs,
-.admin-tabs-shell ::deep .mud-tabs-toolbar,
-.admin-tabs-shell ::deep .mud-tabs-tabbar,
-.admin-tabs-shell ::deep .mud-tabs-tabbar-inner,
-.admin-tabs-shell ::deep .mud-tabs-scroll-wrapper,
-.admin-tabs-shell ::deep .mud-tabs-tabbar-content,
-.admin-tabs-shell ::deep .mud-tabs-panels,
-.admin-tabs-shell ::deep .mud-tab-panel {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-}
-
-.admin-tabs-shell ::deep .mud-tabs-tabbar {
+.admin-workspace ::deep .mud-tabs-tabbar {
+    padding: 4px;
     border: 1px solid var(--admin-border);
     border-radius: 14px;
     background: var(--admin-surface);
-    padding: 0.2rem;
-    overflow-x: auto;
-    overflow-y: hidden;
+    box-shadow: var(--admin-shadow);
 }
 
-.admin-tabs-shell ::deep .mud-tabs-toolbar,
-.admin-tabs-shell ::deep .mud-tabs-tabbar-inner,
-.admin-tabs-shell ::deep .mud-tabs-scroll-wrapper,
-.admin-tabs-shell ::deep .mud-tabs-tabbar-content {
-    background: var(--admin-surface) !important;
+/* MudTabs translates its wrapper. Native focus scrolling would offset it twice. */
+.admin-workspace ::deep .mud-tabs-tabbar-content {
+    min-width: 0;
+    overflow: clip;
 }
 
-.admin-tabs-shell ::deep .mud-tab {
+.admin-workspace ::deep .mud-tab {
+    min-height: 48px;
+    padding: 0.5rem 0.75rem;
     border-radius: 10px;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--admin-muted);
+    transition: color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.admin-workspace ::deep .mud-tab:hover {
+    background: var(--admin-row-hover);
+    color: var(--admin-text);
+}
+
+.admin-workspace ::deep .mud-tab[aria-selected="true"] {
+    color: var(--admin-focus);
+    background: #203f45;
     font-weight: 700;
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-    opacity: 1 !important;
-    background: transparent !important;
 }
 
-.admin-tabs-shell ::deep .mud-tab .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab .mud-button-label span,
-.admin-tabs-shell ::deep .mud-tab .mud-ripple {
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
+.admin-page ::deep .admin-tabs > .mud-tabs-tabbar .mud-tab[aria-selected="true"] {
+    background: var(--admin-accent);
+    color: #142131;
 }
 
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active),
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] {
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-    opacity: 1 !important;
-    background: transparent !important;
-}
-
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active) .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active) .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active) .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active) .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab:not(.mud-tab-active) .mud-button-label span,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="false"] .mud-button-label span {
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-    opacity: 1 !important;
-}
-
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active {
-    background: color-mix(in srgb, #ffffff 12%, transparent);
+.admin-workspace ::deep .mud-tabs-scroll-button:not(:disabled) {
     color: var(--admin-text);
-    -webkit-text-fill-color: var(--admin-text) !important;
-    opacity: 1 !important;
+    background: var(--admin-grid-header);
+    border-radius: 8px;
 }
 
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] {
-    background: color-mix(in srgb, #ffffff 12%, transparent);
-    color: var(--admin-text);
-    -webkit-text-fill-color: var(--admin-text) !important;
-    opacity: 1 !important;
+.admin-workspace ::deep .mud-tabs-panels {
+    margin-top: 1rem;
 }
 
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab.mud-tab-active .mud-button-label span,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab[aria-selected="true"] .mud-button-label span,
-.admin-tabs-shell ::deep .mud-tab:hover .mud-tab-content,
-.admin-tabs-shell ::deep .mud-tab:hover .mud-tab-content span,
-.admin-tabs-shell ::deep .mud-tab:hover .mud-tab-content .mud-icon-root,
-.admin-tabs-shell ::deep .mud-tab:hover .mud-button-label,
-.admin-tabs-shell ::deep .mud-tab:hover .mud-button-label span {
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-}
-
-.admin-tabs-shell ::deep .mud-tabs-panels {
-    margin-top: 0.65rem;
-    overflow-x: hidden;
-}
-
-.admin-tabs-shell ::deep .mud-tab-panel {
-    overflow-x: hidden;
-}
-
-.admin-dialog-tabs ::deep .mud-tab.mud-tab-active,
-.admin-dialog-tabs ::deep .mud-tab[aria-selected="true"] {
-    background: transparent !important;
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
+.admin-workspace ::deep .mud-tabs-panels > [role="tabpanel"] > section + section {
+    margin-top: 1rem;
 }
 
 .admin-page ::deep .mud-dialog,
@@ -323,20 +283,11 @@
 
 .admin-section {
     display: grid;
-    gap: 0.75rem;
+    gap: 1rem;
     border: 1px solid var(--admin-border);
     border-radius: 16px;
     background: var(--admin-surface);
-    padding: 0.8rem;
-}
-
-.admin-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.55rem;
-    width: 100%;
+    padding: 1rem;
 }
 
 .admin-section h2 {
@@ -344,28 +295,30 @@
     font-size: 1.25rem;
 }
 
-.admin-search {
+.admin-page ::deep .admin-search,
+.admin-subscriber-toolbar,
+.admin-search-actions {
     display: flex;
+    align-items: end;
+    gap: 0.5rem;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.4rem;
-    width: min(100%, 860px);
-    margin-inline-start: auto;
+    width: 100%;
+    min-width: 0;
 }
 
 .admin-subscriber-toolbar {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: 0.55rem;
-    width: 100%;
+    gap: 1rem;
 }
 
 .admin-subscriber-toolbar .admin-search {
-    flex: 0 1 860px;
-    margin-inline-start: auto;
+    flex: 1 1 36rem;
+    align-items: center;
+}
+
+.admin-search-actions {
+    width: auto;
+    align-items: center;
 }
 
 .admin-subscriber-count {
@@ -400,23 +353,34 @@
     margin: 0;
 }
 
-.admin-story-search,
-.admin-playlist-search {
+.admin-page ::deep .admin-tool-field {
+    min-width: 0;
+    flex: 1 1 15rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+
+.admin-page ::deep .admin-tool-field.is-filter {
+    flex: 0 1 13rem;
+}
+
+.admin-page ::deep .admin-tool-field > span {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--admin-muted);
+}
+
+.admin-page ::deep .admin-tool-field :is(input, select) {
+    min-width: 0;
     width: 100%;
-    min-height: 40px;
-    padding: 0.7rem 0.8rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
     border: 1px solid var(--admin-input-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--admin-input-bg);
     color: var(--admin-text);
     font: inherit;
-}
-
-.admin-search-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    justify-content: flex-end;
 }
 
 .admin-bulk-toolbar {
@@ -592,36 +556,6 @@
     background: color-mix(in srgb, var(--admin-row-hover) 80%, transparent);
 }
 
-.admin-new-action-btn {
-    width: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    border: 0;
-    border-radius: 999px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font: inherit;
-    font-weight: 800;
-    cursor: pointer;
-    color: #eaf2fa;
-    background: #24384c;
-    transition: transform 0.16s ease, filter 0.16s ease;
-    overflow: hidden;
-}
-
-.admin-new-action-btn:hover,
-.admin-new-action-btn:focus-visible {
-    transform: translateY(-1px);
-    filter: brightness(1.02);
-}
-
-.admin-new-action-btn i {
-    font-size: 1rem;
-    line-height: 1;
-}
-
 .admin-search button,
 .admin-btn,
 .admin-table-actions button,
@@ -669,11 +603,6 @@
 .admin-icon-btn i {
     font-size: 0.95rem;
     line-height: 1;
-}
-
-.admin-danger-icon-btn {
-    color: #b42318;
-    border-color: rgba(180, 35, 24, 0.28);
 }
 
 .admin-action-btn {
@@ -937,6 +866,21 @@
     z-index: 40;
 }
 
+/* Short result sets still need room for filter actions above the pager. */
+.admin-page ::deep .mud-table-container:has(.admin-header-filter[open]) {
+    min-height: 14rem;
+}
+
+.admin-page ::deep .mud-table-container:has(.admin-header-filter[open] input[type="date"]) {
+    min-height: 20rem;
+}
+
+/* Allow the first filter to open toward the centre of a narrow table. */
+.admin-page ::deep .admin-subscriber-grid th:nth-child(2) .admin-header-filter-popover {
+    right: auto;
+    left: 0;
+}
+
 .admin-header-filter-label {
     color: var(--admin-text);
     font-size: 0.83rem;
@@ -1090,7 +1034,7 @@
 }
 
 .admin-subscriber-secondary {
-    color: color-mix(in srgb, currentColor 62%, transparent);
+    color: #c1d0de;
     font-size: 0.87rem;
 }
 
@@ -1151,7 +1095,7 @@
 .admin-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.55rem;
+    gap: 1rem;
 }
 
 .admin-form-grid label {
@@ -1173,68 +1117,17 @@
 .admin-action-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.55rem;
-    align-items: end;
-    margin-top: 0.7rem;
+    gap: 1rem;
+    align-items: start;
+    margin-top: 1rem;
 }
 
 .admin-action-grid ::deep .mud-input-control {
     margin: 0;
 }
 
-.admin-detail-tabs {
-    min-height: 360px;
-}
-
-.admin-analytics-tabs {
-    min-height: 0;
-}
-
-.admin-detail-tabs ::deep .mud-tabs-toolbar,
-.admin-detail-tabs ::deep .mud-tabs-tabbar,
-.admin-detail-tabs ::deep .mud-tabs-tabbar-inner,
-.admin-detail-tabs ::deep .mud-tabs-scroll-wrapper,
-.admin-detail-tabs ::deep .mud-tabs-tabbar-content {
-    background: var(--admin-surface) !important;
-}
-
-.admin-detail-tabs ::deep .mud-tab {
-    min-height: 38px;
-    border-radius: 8px;
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-    background: transparent !important;
-    opacity: 1 !important;
-}
-
-.admin-detail-tabs ::deep .mud-tab .mud-tab-content,
-.admin-detail-tabs ::deep .mud-tab .mud-tab-content span,
-.admin-detail-tabs ::deep .mud-tab .mud-button-label,
-.admin-detail-tabs ::deep .mud-tab .mud-button-label span {
-    color: var(--admin-text) !important;
-    -webkit-text-fill-color: var(--admin-text) !important;
-}
-
-.admin-detail-tabs ::deep .mud-tab.mud-tab-active,
-.admin-detail-tabs ::deep .mud-tab[aria-selected="true"] {
-    background: color-mix(in srgb, #f3a13f 18%, var(--admin-surface-soft)) !important;
-}
-
-.admin-detail-tabs ::deep .mud-tabs-slider {
-    background-color: #f3a13f !important;
-}
-
-.admin-detail-tabs ::deep .mud-tabs-panels {
-    margin-top: 0.65rem;
-    padding: 0.85rem;
-    border: 1px solid var(--admin-border);
-    border-radius: 12px;
-    background: var(--admin-surface) !important;
-}
-
-.admin-detail-tabs ::deep .mud-tab-panel {
-    background: var(--admin-surface) !important;
-    color: var(--admin-text) !important;
+.admin-page ::deep .admin-analytics-tabs {
+    min-width: 0;
 }
 
 .admin-solid-dialog ::deep .mud-checkbox,
@@ -2085,7 +1978,7 @@
 .admin-table-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: 0.5rem;
 }
 
 .admin-playlist-actions {
@@ -2114,10 +2007,28 @@
 
 .admin-playlist-actions .admin-icon-btn,
 .admin-table-actions .admin-icon-btn {
-    width: 34px;
-    min-width: 34px;
-    min-height: 34px;
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
     padding: 0;
+    color: var(--admin-text);
+    background: var(--admin-grid-header);
+    border-color: var(--admin-border-strong);
+}
+
+.admin-table-actions .admin-danger-icon-btn {
+    margin-inline-start: 0.5rem;
+    background: #482730;
+    border-color: #95515e;
+    color: #ffbdc6;
+}
+
+.admin-table-actions .admin-icon-btn:hover {
+    border-color: currentColor;
+}
+
+.admin-playlist-actions .fa-play {
+    transform: translateX(1px);
 }
 
 .admin-toggle-cell {
@@ -2179,14 +2090,14 @@
 .admin-usage-summary-grid {
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     align-items: stretch;
-    gap: 0.95rem;
+    gap: 1rem;
     margin-bottom: 1rem;
 }
 
 .admin-usage-summary-grid .admin-analytics-card {
     display: grid;
     align-content: start;
-    min-height: 180px;
+    min-height: 9rem;
     height: 100%;
 }
 
@@ -2206,7 +2117,7 @@
     border: 1px solid var(--admin-border);
     border-radius: 14px;
     background: var(--admin-surface-soft);
-    padding: 0.85rem;
+    padding: 1rem;
 }
 
 .admin-revenue-drilldown-card {
@@ -2221,8 +2132,8 @@
 }
 
 .admin-revenue-drilldown-card.is-selected {
-    border-color: rgba(141, 198, 111, 0.72);
-    box-shadow: 0 0 0 1px rgba(141, 198, 111, 0.28);
+    border-color: var(--admin-focus);
+    box-shadow: inset 4px 0 var(--admin-focus);
 }
 
 .admin-revenue-drilldown {
@@ -2293,18 +2204,21 @@
 }
 
 .admin-analytics-label-row {
-    display: inline-flex;
+    position: relative;
+    display: flex;
     align-items: center;
-    gap: 0.35rem;
+    justify-content: space-between;
+    gap: 0.5rem;
     min-width: 0;
 }
 
 .admin-info-icon-button {
-    position: relative;
+    position: static;
+    flex: 0 0 2rem;
     display: inline-grid;
     place-items: center;
-    width: 1.35rem;
-    height: 1.35rem;
+    width: 2rem;
+    height: 2rem;
     border: 0;
     border-radius: 50%;
     background: transparent;
@@ -2328,7 +2242,8 @@
 .admin-info-icon-button::before {
     content: "";
     top: calc(100% + 0.22rem);
-    left: 0.28rem;
+    left: auto;
+    right: 0.625rem;
     border-right: 0.38rem solid transparent;
     border-bottom: 0.38rem solid color-mix(in srgb, var(--admin-surface-soft) 92%, #000000);
     border-left: 0.38rem solid transparent;
@@ -2337,9 +2252,9 @@
 .admin-info-icon-button::after {
     content: attr(data-tooltip);
     top: calc(100% + 0.6rem);
-    width: max-content;
-    max-width: min(18rem, calc(100vw - 4rem));
-    padding: 0.55rem 0.65rem;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem;
     border: 1px solid var(--admin-border);
     border-radius: 8px;
     background: color-mix(in srgb, var(--admin-surface-soft) 92%, #000000);
@@ -2371,6 +2286,7 @@
 
 .admin-analytics-value {
     margin: 0.18rem 0 0.55rem;
+    overflow-wrap: anywhere;
     font-size: clamp(1.5rem, 2.2vw, 2rem);
     font-weight: 800;
     line-height: 1.05;
@@ -2407,6 +2323,8 @@
 }
 
 .admin-analytics-panel {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
     display: grid;
     align-content: start;
     gap: 0.75rem;
@@ -2554,9 +2472,9 @@ details[open] > .admin-collapsible-summary i {
 .admin-subscriber-access-toggle {
     display: inline-grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.18rem;
-    min-height: 38px;
-    padding: 0.18rem;
+    gap: 4px;
+    min-height: 44px;
+    padding: 4px;
     border: 1px solid var(--admin-border);
     border-radius: 8px;
     background: color-mix(in srgb, var(--admin-surface-soft) 82%, #14202b);
@@ -2583,7 +2501,8 @@ details[open] > .admin-collapsible-summary i {
 }
 
 .admin-subscriber-access-toggle-btn.is-selected {
-    background: #f3a13f;
+    background: var(--admin-accent);
+    box-shadow: inset 0 0 0 2px #ffe0b9;
     color: #17212d;
 }
 
@@ -2750,13 +2669,14 @@ details[open] > .admin-collapsible-summary i {
 }
 
 .admin-subscriber-analytics-cards {
+    container: subscriber-cards / inline-size;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-content: start;
 }
 
 .admin-subscriber-analytics-cards .admin-revenue-drilldown-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(116px, 0.74fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     gap: 0.8rem;
     min-height: 88px;
@@ -2776,14 +2696,28 @@ details[open] > .admin-collapsible-summary i {
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
-    padding-left: 0.75rem;
-    border-left: 1px solid color-mix(in srgb, var(--admin-border) 76%, transparent);
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--admin-border-strong);
+}
+
+/* Keep the two measures side by side only when each card has room. */
+@container subscriber-cards (min-width: 48rem) {
+    .admin-subscriber-analytics-cards .admin-revenue-drilldown-card {
+        grid-template-columns: minmax(0, 1fr) minmax(116px, 0.74fr);
+    }
+
+    .admin-subscriber-kpi-secondary {
+        padding: 0 0 0 0.75rem;
+        border-top: 0;
+        border-left: 1px solid var(--admin-border-strong);
+    }
 }
 
 .admin-subscriber-kpi-secondary span {
     color: var(--admin-muted);
     font-size: 0.9rem;
     line-height: 1.25;
+    overflow-wrap: anywhere;
 }
 
 .admin-subscriber-kpi-secondary strong {
@@ -3046,7 +2980,224 @@ details[open] > .admin-collapsible-summary i {
     color: var(--admin-text);
 }
 
+/* Scope shared controls to this portal, including dialogs rendered by MudDialogProvider. */
+.admin-workspace ::deep :is(h1, h2, h3, h4) {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.admin-workspace ::deep :is(.admin-section-head p, .admin-form-note, .admin-analytics-footnote) {
+    max-width: 72ch;
+    line-height: 1.5;
+}
+
+.admin-workspace ::deep :is(input, textarea)::placeholder {
+    color: var(--admin-muted);
+    opacity: 1;
+}
+
+.admin-workspace ::deep :is(button, a, summary, [role="tab"], [tabindex], input, select, textarea, [contenteditable]):not(.mud-input-slot):focus-visible {
+    outline: 3px solid var(--admin-focus) !important;
+    outline-offset: 2px;
+}
+
+.admin-workspace ::deep :is(.mud-tab, .mud-table-row):focus-visible {
+    outline-offset: -3px;
+}
+
+.admin-workspace ::deep .mud-input-outlined:focus-within .mud-input-outlined-border {
+    border-color: var(--admin-focus) !important;
+}
+
+.admin-workspace ::deep .mud-button-root {
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 600;
+    border-radius: 8px;
+    min-height: 40px;
+}
+
+.admin-workspace ::deep .mud-button-label {
+    gap: 0.5rem;
+}
+
+.admin-page ::deep .admin-section,
+.admin-page ::deep .store-orders {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    gap: 1rem;
+    box-shadow: var(--admin-shadow);
+}
+
+.admin-page ::deep .admin-section-head:not([hidden]) {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    min-width: 0;
+    gap: 0.5rem;
+}
+
+.admin-page ::deep .admin-section-head .admin-icon-only,
+.admin-page ::deep .admin-search .admin-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.5rem;
+    border: 1px solid var(--admin-border-strong);
+    border-radius: 8px;
+    background: var(--admin-grid-header);
+    color: var(--admin-text);
+}
+
+.admin-page ::deep .admin-search .admin-icon-btn:hover:not(:disabled),
+.admin-page ::deep .admin-section-head .admin-icon-only:hover:not(:disabled) {
+    border-color: var(--admin-focus);
+    background: var(--admin-row-hover);
+}
+
+.admin-page ::deep .admin-section-head .admin-icon-btn:disabled {
+    color: var(--admin-muted);
+    background: var(--admin-surface-soft);
+    opacity: 0.72;
+}
+
+.admin-page ::deep .admin-create-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 8px;
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    color: #142131;
+    background: var(--admin-accent);
+    box-shadow: none;
+}
+
+.admin-page ::deep .admin-create-action:hover:not(:disabled) {
+    background: #ffcb90;
+}
+
+.admin-page ::deep .admin-create-action:disabled {
+    color: var(--admin-muted);
+    background: var(--admin-grid-header);
+}
+
+.admin-page ::deep button[aria-current="true"] {
+    border-color: var(--admin-focus);
+    box-shadow: inset 4px 0 var(--admin-focus);
+}
+
+.admin-page ::deep .mud-table {
+    min-width: 0;
+    max-width: 100%;
+    color: var(--admin-text);
+    background: var(--admin-surface-soft);
+    border-radius: 12px;
+}
+
+.admin-page ::deep .mud-table-head .mud-table-cell {
+    overflow-wrap: normal;
+    padding-inline: 0.5rem;
+    color: var(--admin-text);
+    background: var(--admin-grid-header);
+    font-weight: 700;
+}
+
+.admin-page ::deep .mud-table-cell {
+    color: var(--admin-text);
+    overflow-wrap: break-word;
+    padding: 0.75rem;
+}
+
+.admin-page ::deep .mud-table-hover .mud-table-body .mud-table-row:hover > .mud-table-cell {
+    background: var(--admin-row-hover);
+}
+
+.admin-page ::deep .mud-table-body .admin-grid-row-selected > .mud-table-cell {
+    background: var(--admin-selected-row);
+}
+
+.admin-page ::deep .mud-table-container,
+.admin-workspace ::deep .admin-detail-table-wrap {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--admin-border-strong) var(--admin-surface);
+}
+
+.admin-workspace ::deep .mud-overlay-dialog .mud-overlay-scrim {
+    background-color: rgb(5 10 17 / 74%);
+}
+
+.admin-workspace ::deep .mud-dialog-actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 1rem;
+}
+
+@media (max-width: 760px) {
+    .admin-page ::deep :is(.admin-section, .store-orders, .landing-admin) {
+        padding: 0.75rem;
+        gap: 0.75rem;
+    }
+
+    .admin-subscriber-access-toggle-btn {
+        overflow-wrap: anywhere;
+    }
+
+    .admin-page ::deep .admin-analytics-section > .admin-section-head {
+        flex-wrap: nowrap;
+        align-items: start;
+    }
+
+    .admin-page ::deep .mud-table-pagination {
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 0.5rem;
+        gap: 0.5rem;
+    }
+
+    .admin-page ::deep .mud-sm-table .mud-table-cell {
+        overflow-wrap: anywhere;
+    }
+
+    .admin-page ::deep .mud-sm-table .mud-table-cell::before {
+        flex: 0 0 42%;
+        text-align: start;
+        color: var(--admin-muted);
+    }
+
+    .admin-page ::deep .mud-sm-table .mud-table-body .mud-table-row + .mud-table-row {
+        border-top: 4px solid var(--admin-surface);
+    }
+
+    .admin-workspace ::deep .admin-detail-table :is(td, th):first-child,
+    .admin-page ::deep .signup-breakdown :is(td, th):first-child {
+        position: sticky;
+        left: 0;
+        background: var(--admin-grid-header);
+        box-shadow: 1px 0 var(--admin-border-strong);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-workspace ::deep *,
+    .admin-workspace ::deep *::before,
+    .admin-workspace ::deep *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
 @media (max-width: 1180px) {
+    .admin-subscriber-analytics-summary-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .admin-story-test-row {
         grid-template-columns: 1fr auto;
     }
@@ -3073,7 +3224,18 @@ details[open] > .admin-collapsible-summary i {
         padding-inline-end: max(var(--admin-page-inline-pad), calc(env(safe-area-inset-right, 0px) + var(--admin-page-inline-pad)));
     }
 
-    .admin-hero,
+    .admin-hero-top {
+        padding: 0.75rem;
+    }
+
+    .admin-hero h1 {
+        gap: 0.5rem;
+    }
+
+    .admin-language {
+        width: 8rem;
+    }
+
     .admin-section,
     .admin-state,
     .admin-editor {
@@ -3081,42 +3243,17 @@ details[open] > .admin-collapsible-summary i {
         padding: 0.75rem;
     }
 
-    .admin-hero-top,
-    .admin-section-head {
-        align-items: stretch;
+    .admin-search-field,
+    .admin-page ::deep .admin-tool-field {
+        flex-basis: 100%;
     }
 
-    .admin-language {
-        width: 100%;
-        min-width: 0;
+    .admin-page ::deep .admin-tool-field.is-filter {
+        flex: 1 1 9rem;
     }
 
-    .admin-language ::deep .mud-input-control {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .admin-tabs ::deep .mud-tabs-tabbar {
-        overflow-x: auto;
-        scrollbar-width: thin;
-        overscroll-behavior-x: contain;
-        max-width: 100%;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .admin-tabs ::deep .mud-tab {
-        min-width: max-content;
-    }
-
-    .admin-tabs ::deep .mud-tabs-tabbar-inner,
-    .admin-tabs ::deep .mud-tabs-scroll-wrapper,
-    .admin-tabs ::deep .mud-tabs-tabbar-content,
-    .admin-tabs ::deep .mud-tabs-panels,
-    .admin-tabs ::deep .mud-tab-panel {
-        width: 100%;
-        min-width: 0;
-        max-width: 100%;
+    .admin-subscriber-toolbar .admin-search {
+        flex: 1 1 auto;
     }
 
     .admin-form-grid {
@@ -3181,7 +3318,6 @@ details[open] > .admin-collapsible-summary i {
         width: 100%;
     }
 
-    .admin-search,
     .admin-subscriber-toolbar,
     .admin-story-picker {
         width: 100%;
@@ -3189,14 +3325,9 @@ details[open] > .admin-collapsible-summary i {
         align-items: stretch;
     }
 
-    .admin-subscriber-count,
     .admin-subscriber-register-filter {
         width: 100%;
-    }
-
-    .admin-subscriber-register-filter {
-        flex-direction: column;
-        align-items: stretch;
+        flex-wrap: wrap;
     }
 
     .admin-search-field,
@@ -3210,6 +3341,15 @@ details[open] > .admin-collapsible-summary i {
 
     .admin-search-actions {
         justify-content: flex-start;
+    }
+
+    .admin-subscriber-toolbar .admin-search-actions {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+    }
+
+    .admin-subscriber-toolbar ::deep .admin-create-action {
+        grid-column: 1 / -1;
     }
 
     .admin-subscriber-submenu-links {
@@ -3257,10 +3397,6 @@ details[open] > .admin-collapsible-summary i {
         grid-template-columns: 1fr;
     }
 
-    .admin-subscriber-analytics-summary-layout {
-        grid-template-columns: 1fr;
-    }
-
     .admin-subscriber-analytics-toolbar {
         display: grid;
         grid-template-columns: 1fr;
@@ -3273,6 +3409,7 @@ details[open] > .admin-collapsible-summary i {
     }
 
     .admin-subscriber-access-toggle {
+        flex: 1 1 13rem;
         width: 100%;
     }
 
@@ -3280,22 +3417,10 @@ details[open] > .admin-collapsible-summary i {
         grid-template-columns: 1fr;
     }
 
-    .admin-subscriber-analytics-cards .admin-revenue-drilldown-card {
-        grid-template-columns: 1fr;
-        align-items: start;
-    }
-
     .admin-revenue-custom-range,
     .admin-revenue-mrr-grid,
     .admin-revenue-selected-summary {
         grid-template-columns: 1fr;
-    }
-
-    .admin-subscriber-kpi-secondary {
-        padding-left: 0;
-        padding-top: 0.65rem;
-        border-left: 0;
-        border-top: 1px solid color-mix(in srgb, var(--admin-border) 76%, transparent);
     }
 
     .admin-story-analytics-select {
@@ -3372,8 +3497,7 @@ details[open] > .admin-collapsible-summary i {
         display: none;
     }
 
-    .admin-editor > .admin-btn,
-    .admin-dialog-actions-row > * {
+    .admin-editor > .admin-btn {
         width: 100%;
     }
 
@@ -3383,12 +3507,24 @@ details[open] > .admin-collapsible-summary i {
         align-items: stretch;
     }
 
-    .admin-dialog-actions-row {
-        flex-direction: column-reverse;
+    .admin-dialog-actions-row,
+    .admin-dialog-save-actions {
+        gap: 0.5rem;
+    }
+
+    .admin-dialog-actions-row ::deep .mud-button-root {
+        min-height: 44px;
+        padding-inline: 0.75rem;
     }
 }
 .signup-report-switch {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-block: .75rem;
+    margin-bottom: 1rem;
     max-width: 100%;
+}
+
+@media (max-width: 440px) {
+    .signup-report-switch {
+        grid-template-columns: 1fr;
+    }
 }

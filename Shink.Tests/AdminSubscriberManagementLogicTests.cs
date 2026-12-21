@@ -8,6 +8,23 @@ namespace Shink.Tests;
 public class AdminSubscriberManagementLogicTests
 {
     [TestMethod]
+    [DataRow(0, false)]
+    [DataRow(5, false)]
+    [DataRow(6, true)]
+    [DataRow(200, true)]
+    [DataRow(201, false)]
+    public void SubscriberPasswordFeedbackAndSaveUseTheSameLengthBounds(int length, bool valid)
+    {
+        Assert.AreEqual(valid, AdminSubscriberManagementLogic.IsValidSubscriberPassword(new string('x', length)));
+    }
+
+    [TestMethod]
+    public void SubscriberPasswordCannotBeOnlyWhitespace()
+    {
+        Assert.IsFalse(AdminSubscriberManagementLogic.IsValidSubscriberPassword("      "));
+    }
+
+    [TestMethod]
     public void BuildSubscriberCsv_EscapesCommasQuotesAndNewlines()
     {
         var subscribers = new[]

@@ -41,6 +41,7 @@
 </HeadContent>
 
 <MudThemeProvider />
+<div class="admin-workspace" lang="@CurrentLanguageCode">
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -58,12 +59,11 @@
 
     <header class="admin-hero">
         <div class="admin-hero-top">
-            <div>
-                <h1>@T("Bestuursportaal", "Admin Portal")</h1>
-            </div>
+            <h1><i class="fa-solid fa-sliders" aria-hidden="true"></i>@T("Bestuursportaal", "Admin Portal")</h1>
             <div class="admin-language">
                 <MudSelect T="string"
                            Label="@T("Taal", "Language")"
+                           Margin="Margin.Dense"
                            Value="CurrentLanguageCode"
                            ValueChanged="OnLanguageChangedAsync"
                            Dense="true"
@@ -99,7 +99,7 @@
     {
         <div class="admin-tabs-shell">
         @* Keep the Blog draft mounted after its first visit. Other sections load only while selected. *@
-        <MudTabs Class="admin-tabs" KeepPanelsAlive="true"
+        <MudTabs MinimumTabWidth="max-content" Class="admin-tabs" HideSlider="true" KeepPanelsAlive="true"
                  Rounded="true"
                  OnPreviewInteraction="HandleAdminTabPreviewInteraction"
                  @bind-ActivePanelIndex="_activeAdminTabIndex"
@@ -122,16 +122,19 @@
                                          aria-labelledby="subscriber-register-access-filter-label">
                                         <button type="button"
                                                 class="@GetSubscriberRegisterAccessFilterButtonClass(SubscriberAccessFilterAll)"
+                                                aria-pressed="@(IsSelectedSubscriberRegisterAccessFilter(SubscriberAccessFilterAll) ? "true" : "false")"
                                                 @onclick='() => SetSubscriberRegisterAccessFilterAsync(SubscriberAccessFilterAll)'>
                                             @T("Alle", "All")
                                         </button>
                                         <button type="button"
                                                 class="@GetSubscriberRegisterAccessFilterButtonClass(SubscriberAccessFilterFree)"
+                                                aria-pressed="@(IsSelectedSubscriberRegisterAccessFilter(SubscriberAccessFilterFree) ? "true" : "false")"
                                                 @onclick='() => SetSubscriberRegisterAccessFilterAsync(SubscriberAccessFilterFree)'>
                                             @T("Gratis", "Free")
                                         </button>
                                         <button type="button"
                                                 class="@GetSubscriberRegisterAccessFilterButtonClass(SubscriberAccessFilterPaid)"
+                                                aria-pressed="@(IsSelectedSubscriberRegisterAccessFilter(SubscriberAccessFilterPaid) ? "true" : "false")"
                                                 @onclick='() => SetSubscriberRegisterAccessFilterAsync(SubscriberAccessFilterPaid)'>
                                             @T("Betaal", "Paid")
                                         </button>
@@ -141,6 +144,7 @@
                                     <div class="admin-search-field">
                                         <MudTextField T="string"
                                                       @bind-Value="SubscriberSearch"
+                                                      Label='@T("Soek intekenaars", "Search subscribers")'
                                                       Placeholder='@T("Soek e-pos of naam", "Search email or name")'
                                                       Variant="Variant.Outlined"
                                                       Margin="Margin.Dense"
@@ -150,17 +154,17 @@
                                                       OnKeyDown="HandleSubscriberSearchKeyDownAsync" />
                                     </div>
                                     <div class="admin-search-actions">
-                                        <MudButton Class="admin-icon-btn admin-mobile-cta admin-icon-only"
+                                        <MudButton Class="admin-create-action"
                                                    Variant="Variant.Filled"
-                                                   Color="Color.Secondary"
+                                                   Color="Color.Primary"
                                                    OnClick="StartNewSubscriber"
                                                    aria-label='@T("Skep intekenaar", "Create subscriber")'
                                                    title='@T("Skep intekenaar", "Create subscriber")'>
                                             <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
-                                            <span class="admin-btn-text">@T("Nuwe intekenaar", "New subscriber")</span>
+                                            <span>@T("Nuwe intekenaar", "New subscriber")</span>
                                         </MudButton>
                                         <MudButton Class="admin-icon-btn admin-mobile-cta admin-icon-only"
-                                                   Variant="Variant.Filled"
+                                                   Variant="Variant.Outlined"
                                                    Color="Color.Primary"
                                                    OnClick="SearchSubscribersAsync"
                                                    aria-label='@T("Soek intekenaars", "Search subscribers")'
@@ -190,7 +194,7 @@
                                             <span class="admin-btn-text">@T("Verfris", "Refresh")</span>
                                             <span class="sr-only">@T("Verfris intekenaars", "Refresh subscribers")</span>
                                         </MudButton>
-                                        <MudButton Class="admin-icon-btn admin-mobile-cta"
+                                        <MudButton Class="admin-icon-btn admin-mobile-cta admin-icon-only"
                                                    Variant="Variant.Outlined"
                                                    Color="Color.Primary"
                                                    OnClick="ExportFilteredSubscribersAsync"
@@ -633,10 +637,15 @@
                                 <MudTd DataLabel='@T("Volgende betaling", "Next Payment")'>@FormatAdminDate(context.NextPaymentDueAt)</MudTd>
                             </RowTemplate>
                             <NoRecordsContent>
-                                <MudText Typo="Typo.body2">@T("Geen intekenaars gevind nie.", "No subscribers found.")</MudText>
+                                <MudText Typo="Typo.body2">
+                                    @(IsRefreshingSubscribers || SubscriberTotalCount is null
+                                        ? T("Laai intekenaars…", "Loading subscribers…")
+                                        : T("Geen intekenaars gevind nie. Probeer ’n ander naam of maak die filters skoon.", "No subscribers found. Try another name or clear the filters."))
+                                </MudText>
                             </NoRecordsContent>
                             <PagerContent>
-                                <MudTablePager />
+                                <MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")'
+                                               InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' />
                             </PagerContent>
                         </MudTable>
                     }
@@ -955,11 +964,14 @@
             <div class="admin-section-head">
                 <div class="admin-search">
                     <div class="admin-search-field">
-                        <input class="admin-story-search"
-                               type="search"
-                               @bind="StorySearch"
-                               @bind:event="oninput"
-                               placeholder='@T("Soek titel of slug", "Search title or slug")' />
+                        <label class="admin-tool-field">
+                            <span>@T("Soek stories", "Search stories")</span>
+                            <input class="admin-story-search"
+                                   type="search"
+                                   @bind="StorySearch"
+                                   @bind:event="oninput"
+                                   placeholder='@T("Soek titel of slug", "Search title or slug")' />
+                        </label>
                     </div>
                     <div class="admin-search-actions">
                         <MudButton Class="admin-icon-btn admin-mobile-cta"
@@ -973,13 +985,14 @@
                             <span class="admin-btn-text">@T("Maak filters skoon", "Clear filters")</span>
                             <span class="sr-only">@T("Maak storiefilters skoon", "Clear story filters")</span>
                         </MudButton>
-                        <MudButton Class="admin-new-action-btn"
-                                   Variant="Variant.Outlined"
+                        <MudButton Class="admin-create-action"
+                                   Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    OnClick="StartNewStory"
                                    aria-label='@T("Nuwe storie", "New story")'
                                    title='@T("Nuwe storie", "New story")'>
                             <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span>@T("Nuwe storie", "New story")</span>
                         </MudButton>
                     </div>
                 </div>
@@ -1133,10 +1146,11 @@
                     </MudTd>
                 </RowTemplate>
                 <NoRecordsContent>
-                    <MudText Typo="Typo.body2">@T("Geen stories gevind nie.", "No stories found.")</MudText>
+                    <MudText Typo="Typo.body2">@T("Geen stories gevind nie. Verander die soektog of skep ’n nuwe storie.", "No stories found. Change the search or create a new story.")</MudText>
                 </NoRecordsContent>
                 <PagerContent>
-                    <MudTablePager />
+                    <MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")'
+                                   InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' />
                 </PagerContent>
             </MudTable>
                 </section>
@@ -1156,11 +1170,14 @@
             <div class="admin-section-head">
                 <div class="admin-search">
                     <div class="admin-search-field">
-                        <input class="admin-playlist-search"
-                               type="search"
-                               @bind="PlaylistSearch"
-                               @bind:event="oninput"
-                               placeholder='@T("Soek titel of slug", "Search title or slug")' />
+                        <label class="admin-tool-field">
+                            <span>@T("Soek playlists", "Search playlists")</span>
+                            <input class="admin-playlist-search"
+                                   type="search"
+                                   @bind="PlaylistSearch"
+                                   @bind:event="oninput"
+                                   placeholder='@T("Soek titel of slug", "Search title or slug")' />
+                        </label>
                     </div>
                     <div class="admin-search-actions">
                         <MudButton Class="admin-icon-btn admin-mobile-cta"
@@ -1174,13 +1191,14 @@
                             <span class="admin-btn-text">@T("Maak filters skoon", "Clear filters")</span>
                             <span class="sr-only">@T("Maak playlistfilters skoon", "Clear playlist filters")</span>
                         </MudButton>
-                        <MudButton Variant="Variant.Outlined"
+                        <MudButton Variant="Variant.Filled"
                                    Color="Color.Primary"
-                                   Class="admin-new-action-btn"
+                                   Class="admin-create-action"
                                    OnClick="StartNewPlaylist"
                                    aria-label='@T("Nuwe playlist", "New playlist")'
                                    title='@T("Nuwe playlist", "New playlist")'>
                             <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span>@T("Nuwe playlist", "New playlist")</span>
                         </MudButton>
                     </div>
                 </div>
@@ -1483,11 +1501,12 @@
                     <MudText Typo="Typo.body2">
                         @(string.IsNullOrWhiteSpace(PlaylistSearch)
                             ? T("Geen playlists gevind nie.", "No playlists found.")
-                            : T("Geen playlists pas by jou soektog nie.", "No playlists match your search."))
+                            : T("Geen playlists gevind nie. Probeer ’n ander titel.", "No playlists found. Try another title."))
                     </MudText>
                 </NoRecordsContent>
                 <PagerContent>
-                    <MudTablePager />
+                    <MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")'
+                                   InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' />
                 </PagerContent>
             </MudTable>
 
@@ -1549,7 +1568,7 @@
                         </MudButton>
                     </div>
 
-                    <MudTabs Class="admin-detail-tabs admin-analytics-tabs" Rounded="true"
+                    <MudTabs MinimumTabWidth="max-content" Class="admin-detail-tabs admin-analytics-tabs" Rounded="true"
                              @bind-ActivePanelIndex="_activeAnalyticsTabIndex"
                              @bind-ActivePanelIndex:after="EnsureActiveAnalyticsPanelDataAsync">
                         <MudTabPanel Text='@T("Intekenaars", "Subscribers")'>
@@ -1603,6 +1622,7 @@
                                              aria-labelledby="subscriber-chart-type-label">
                                             <button type="button"
                                                     class="@GetSubscriberChartTypeButtonClass(SubscriberChartTypeLine)"
+                                                    aria-pressed="@(IsSelectedSubscriberChartType(SubscriberChartTypeLine) ? "true" : "false")"
                                                     @onclick='() => SetSubscriberChartType(SubscriberChartTypeLine)'
                                                     title='@T("Wys as lyngrafiek", "Show as line chart")'>
                                                 <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
@@ -1610,6 +1630,7 @@
                                             </button>
                                             <button type="button"
                                                     class="@GetSubscriberChartTypeButtonClass(SubscriberChartTypeBar)"
+                                                    aria-pressed="@(IsSelectedSubscriberChartType(SubscriberChartTypeBar) ? "true" : "false")"
                                                     @onclick='() => SetSubscriberChartType(SubscriberChartTypeBar)'
                                                     title='@T("Wys as staafgrafiek", "Show as bar chart")'>
                                                 <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
@@ -1645,16 +1666,19 @@
                                                  aria-labelledby="subscriber-access-filter-label">
                                                 <button type="button"
                                                         class="@GetSubscriberAccessFilterButtonClass(SubscriberAccessFilterAll)"
+                                                        aria-pressed="@(IsSelectedSubscriberAccessFilter(SubscriberAccessFilterAll) ? "true" : "false")"
                                                         @onclick='() => SetSubscriberAccessFilter(SubscriberAccessFilterAll)'>
                                                     @T("Alle", "All")
                                                 </button>
                                                 <button type="button"
                                                         class="@GetSubscriberAccessFilterButtonClass(SubscriberAccessFilterFree)"
+                                                        aria-pressed="@(IsSelectedSubscriberAccessFilter(SubscriberAccessFilterFree) ? "true" : "false")"
                                                         @onclick='() => SetSubscriberAccessFilter(SubscriberAccessFilterFree)'>
                                                     @T("Gratis", "Free")
                                                 </button>
                                                 <button type="button"
                                                         class="@GetSubscriberAccessFilterButtonClass(SubscriberAccessFilterPaid)"
+                                                        aria-pressed="@(IsSelectedSubscriberAccessFilter(SubscriberAccessFilterPaid) ? "true" : "false")"
                                                         @onclick='() => SetSubscriberAccessFilter(SubscriberAccessFilterPaid)'>
                                                     @T("Betaal", "Paid")
                                                 </button>
@@ -1687,6 +1711,7 @@
                                     <div class="admin-analytics-grid admin-subscriber-analytics-cards">
                                         <button type="button"
                                                 class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedSubscriberDrilldownPeriod("today") ? "is-selected" : null)"
+                                                aria-pressed="@(IsSelectedSubscriberDrilldownPeriod("today") ? "true" : "false")"
                                                 @onclick='() => SetSubscriberDrilldownPeriod("today")'>
                                             <div class="admin-subscriber-kpi-main">
                                                 <p class="admin-analytics-label">@T("Nuwe intekenaars vandag", "New subscribers today")</p>
@@ -1702,6 +1727,7 @@
 
                                         <button type="button"
                                                 class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedSubscriberDrilldownPeriod("this_month") ? "is-selected" : null)"
+                                                aria-pressed="@(IsSelectedSubscriberDrilldownPeriod("this_month") ? "true" : "false")"
                                                 @onclick='() => SetSubscriberDrilldownPeriod("this_month")'>
                                             <div class="admin-subscriber-kpi-main">
                                                 <p class="admin-analytics-label">@T("Nuwe intekenaars hierdie maand", "New subscribers this month")</p>
@@ -1717,6 +1743,7 @@
 
                                         <button type="button"
                                                 class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedSubscriberDrilldownPeriod("this_year") ? "is-selected" : null)"
+                                                aria-pressed="@(IsSelectedSubscriberDrilldownPeriod("this_year") ? "true" : "false")"
                                                 @onclick='() => SetSubscriberDrilldownPeriod("this_year")'>
                                             <div class="admin-subscriber-kpi-main">
                                                 <p class="admin-analytics-label">@T("Nuwe intekenaars hierdie jaar", "New subscribers this year")</p>
@@ -1821,7 +1848,8 @@
                                             </p>
                                         </NoRecordsContent>
                                         <PagerContent>
-                                            <MudTablePager />
+                                            <MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")'
+                                                           InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' />
                                         </PagerContent>
                                     </MudTable>
                                 </section>
@@ -1857,7 +1885,10 @@
                                         <NoRecordsContent>
                                             <p class="admin-analytics-footnote">@T("Geen herwinde intekenaars vir hierdie periode nie.", "No recovered subscribers for this period.")</p>
                                         </NoRecordsContent>
-                                        <PagerContent><MudTablePager /></PagerContent>
+                                        <PagerContent>
+                                            <MudTablePager RowsPerPageString='@T("Rye per bladsy", "Rows per page")'
+                                                           InfoFormat='@T("{first_item}–{last_item} van {all_items}", "{first_item}–{last_item} of {all_items}")' />
+                                        </PagerContent>
                                     </MudTable>
                                 </section>
 
@@ -2247,6 +2278,7 @@
                                 <div class="admin-analytics-grid admin-usage-summary-grid">
                                     <button type="button"
                                             class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentDay) ? "is-selected" : null)"
+                                            aria-pressed="@(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentDay) ? "true" : "false")"
                                             @onclick='() => SetRevenueDrilldownPeriod(RevenuePeriodCurrentDay)'>
                                         <p class="admin-analytics-label">@T("Huidige dag", "Current day")</p>
                                         <p class="admin-analytics-value">@FormatCurrency(currentDaySubscriberSales.RevenueZar)</p>
@@ -2258,6 +2290,7 @@
 
                                     <button type="button"
                                             class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentWeek) ? "is-selected" : null)"
+                                            aria-pressed="@(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentWeek) ? "true" : "false")"
                                             @onclick='() => SetRevenueDrilldownPeriod(RevenuePeriodCurrentWeek)'>
                                         <p class="admin-analytics-label">@T("Huidige week", "Current week")</p>
                                         <p class="admin-analytics-value">@FormatCurrency(currentWeekSubscriberSales.RevenueZar)</p>
@@ -2269,6 +2302,7 @@
 
                                     <button type="button"
                                             class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentMonth) ? "is-selected" : null)"
+                                            aria-pressed="@(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentMonth) ? "true" : "false")"
                                             @onclick='() => SetRevenueDrilldownPeriod(RevenuePeriodCurrentMonth)'>
                                         <p class="admin-analytics-label">@T("Huidige maand", "Current month")</p>
                                         <p class="admin-analytics-value">@FormatCurrency(currentMonthSubscriberSales.RevenueZar)</p>
@@ -2280,6 +2314,7 @@
 
                                     <button type="button"
                                             class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentYear) ? "is-selected" : null)"
+                                            aria-pressed="@(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCurrentYear) ? "true" : "false")"
                                             @onclick='() => SetRevenueDrilldownPeriod(RevenuePeriodCurrentYear)'>
                                         <p class="admin-analytics-label">@T("Huidige jaar", "Current year")</p>
                                         <p class="admin-analytics-value">@FormatCurrency(currentYearSubscriberSales.RevenueZar)</p>
@@ -2291,6 +2326,7 @@
 
                                     <button type="button"
                                             class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCustom) ? "is-selected" : null)"
+                                            aria-pressed="@(IsSelectedRevenueDrilldownPeriod(RevenuePeriodCustom) ? "true" : "false")"
                                             @onclick='() => SetRevenueDrilldownPeriod(RevenuePeriodCustom)'>
                                         <p class="admin-analytics-label">@T("Eie tydperk", "Custom")</p>
                                         <p class="admin-analytics-value">@FormatCurrency(customSubscriberSales.RevenueZar)</p>
@@ -2936,6 +2972,7 @@
                                             <div class="admin-character-stats-filters">
                                                 <MudTextField T="string"
                                                               @bind-Value="CharacterStatsSearch"
+                                                              Label='@T("Soek karakters", "Search characters")'
                                                               Placeholder='@T("Soek naam of slug", "Search name or slug")'
                                                               Variant="Variant.Outlined"
                                                               Margin="Margin.Dense"
@@ -3118,6 +3155,7 @@
                                     <div class="admin-story-stats-filters">
                                         <MudTextField T="string"
                                                       @bind-Value="StoryStatsSearch"
+                                                      Label='@T("Soek stories", "Search stories")'
                                                       Placeholder='@T("Soek titel of slug", "Search title or slug")'
                                                       Variant="Variant.Outlined"
                                                       Margin="Margin.Dense"
@@ -3744,15 +3782,17 @@
                 </TitleContent>
                 <DialogContent>
                     <div class="admin-solid-dialog-body">
-                        <MudTabs Class="admin-detail-tabs" Rounded="true">
+                        <MudTabs MinimumTabWidth="max-content" Class="admin-detail-tabs" Rounded="true">
                             <MudTabPanel Text='@T("Rekening", "Account")'>
                                 <div class="admin-form-grid">
-                                <MudTextField T="string"
-                                              Label='@T("E-pos", "Email")'
-                                              @bind-Value="SubscriberEditor.Email"
-                                              Disabled="@(!SubscriberEditor.IsNew && IsSavingSubscriber)"
-                                              Variant="Variant.Outlined"
-                                              Margin="Margin.Dense" />
+                                <div class="admin-span-2">
+                                    <MudTextField T="string"
+                                                  Label='@T("E-pos", "Email")'
+                                                  @bind-Value="SubscriberEditor.Email"
+                                                  Disabled="@(!SubscriberEditor.IsNew && IsSavingSubscriber)"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense" />
+                                </div>
                                 <MudTextField T="string"
                                               Label='@T("Voornaam", "First name")'
                                               @bind-Value="SubscriberEditor.FirstName"
@@ -3770,23 +3810,20 @@
                                               Margin="Margin.Dense" />
                                 <MudTextField T="string"
                                               Label='@T("Selfoon", "Mobile")'
+                                              Placeholder="+27 82 123 4567"
+                                              InputType="InputType.Telephone"
                                               @bind-Value="SubscriberEditor.MobileNumber"
                                               Variant="Variant.Outlined"
                                               Margin="Margin.Dense" />
                                 @if (SubscriberEditor.IsNew)
                                 {
-                                    <MudTextField T="string"
-                                                  Label='@T("Wagwoord", "Password")'
-                                                  @bind-Value="NewSubscriberPassword"
-                                                  InputType="InputType.Password"
-                                                  Variant="Variant.Outlined"
-                                                  Margin="Margin.Dense" />
-                                    <MudTextField T="string"
-                                                  Label='@T("Bevestig wagwoord", "Confirm password")'
-                                                  @bind-Value="NewSubscriberPasswordConfirmation"
-                                                  InputType="InputType.Password"
-                                                  Variant="Variant.Outlined"
-                                                  Margin="Margin.Dense" />
+                                    <AdminPasswordField Label='@T("Wagwoord", "Password")'
+                                                        LanguageCode="@CurrentLanguageCode"
+                                                        @bind-Value="NewSubscriberPassword" />
+                                    <AdminPasswordField Label='@T("Bevestig wagwoord", "Confirm password")'
+                                                        LanguageCode="@CurrentLanguageCode"
+                                                        @bind-Value="NewSubscriberPasswordConfirmation"
+                                                        ConfirmAgainst="@NewSubscriberPassword" />
                                 }
                                 </div>
                                 @if (!SubscriberEditor.IsNew)
@@ -3819,18 +3856,13 @@
                                         </MudButton>
                                     </div>
                                     <div class="admin-action-grid">
-                                        <MudTextField T="string"
-                                                      Label='@T("Nuwe wagwoord", "New password")'
-                                                      @bind-Value="ForcedSubscriberPassword"
-                                                      InputType="InputType.Password"
-                                                      Variant="Variant.Outlined"
-                                                      Margin="Margin.Dense" />
-                                        <MudTextField T="string"
-                                                      Label='@T("Bevestig nuwe wagwoord", "Confirm new password")'
-                                                      @bind-Value="ForcedSubscriberPasswordConfirmation"
-                                                      InputType="InputType.Password"
-                                                      Variant="Variant.Outlined"
-                                                      Margin="Margin.Dense" />
+                                        <AdminPasswordField Label='@T("Nuwe wagwoord", "New password")'
+                                                            LanguageCode="@CurrentLanguageCode"
+                                                            @bind-Value="ForcedSubscriberPassword" />
+                                        <AdminPasswordField Label='@T("Bevestig nuwe wagwoord", "Confirm new password")'
+                                                            LanguageCode="@CurrentLanguageCode"
+                                                            @bind-Value="ForcedSubscriberPasswordConfirmation"
+                                                            ConfirmAgainst="@ForcedSubscriberPassword" />
                                         <MudButton Class="admin-icon-btn admin-action-btn"
                                                    Variant="Variant.Outlined"
                                                    Color="Color.Warning"
@@ -4007,7 +4039,7 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
                                    OnClick="CloseSubscriberDialogAsync"
@@ -4016,7 +4048,7 @@
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                             <span class="admin-btn-text">@T("Sluit", "Close")</span>
                         </MudButton>
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-btn"
+                        <MudButton Class="admin-icon-btn admin-action-btn admin-btn"
                                    Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    Disabled="@IsSavingSubscriber"
@@ -4348,7 +4380,7 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
                                    OnClick="CloseNewStoryDialogAsync"
@@ -4357,7 +4389,7 @@
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                             <span class="admin-btn-text">@T("Sluit", "Close")</span>
                         </MudButton>
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-btn"
+                        <MudButton Class="admin-icon-btn admin-action-btn admin-btn"
                                    Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    Disabled="@IsCreatingStory"
@@ -4393,7 +4425,7 @@
                     <MudText Typo="Typo.h6">@T("Wysig storie", "Edit story")</MudText>
                 </TitleContent>
                 <DialogContent>
-                    <MudTabs Class="admin-detail-tabs admin-story-editor-tabs" Rounded="true">
+                    <MudTabs MinimumTabWidth="max-content" Class="admin-detail-tabs admin-story-editor-tabs" Rounded="true">
                         <MudTabPanel Text='@T("Storie", "Story")'>
                     <div class="admin-form-grid">
                         <MudTextField T="string"
@@ -4795,7 +4827,7 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
                                    OnClick="CloseStoryDialogAsync"
@@ -4804,7 +4836,7 @@
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                             <span class="admin-btn-text">@T("Sluit", "Close")</span>
                         </MudButton>
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-btn"
+                        <MudButton Class="admin-icon-btn admin-action-btn admin-btn"
                                    Variant="Variant.Filled"
                                    Color="Color.Primary"
                                    Disabled="@IsSavingStory"
@@ -4845,7 +4877,7 @@
                 </TitleContent>
                 <DialogContent>
                     <div class="admin-tabs-shell">
-                    <MudTabs Class="admin-tabs admin-dialog-tabs"
+                    <MudTabs MinimumTabWidth="max-content" Class="admin-tabs admin-dialog-tabs"
                              Rounded="true">
                         <MudTabPanel Text='@T("Playlist inligting", "Playlist info")'>
                             <div class="admin-editor">
@@ -5241,7 +5273,7 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
-                        <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only"
+                        <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
                                    OnClick="ClosePlaylistDialogAsync"
@@ -5251,7 +5283,7 @@
                             <span class="admin-btn-text">@T("Sluit", "Close")</span>
                         </MudButton>
                         <div class="admin-dialog-save-actions">
-                            <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-btn"
+                            <MudButton Class="admin-icon-btn admin-action-btn admin-btn"
                                        Variant="Variant.Filled"
                                        Color="Color.Primary"
                                        Disabled="@IsSavingPlaylist"
@@ -5263,7 +5295,7 @@
                             </MudButton>
                             @if (!isSystemPlaylist && PlaylistEditor.PlaylistId is Guid footerPlaylistId && footerPlaylistId != Guid.Empty)
                             {
-                                <MudButton Class="admin-icon-btn admin-action-btn admin-icon-only admin-btn"
+                                <MudButton Class="admin-icon-btn admin-action-btn admin-btn"
                                            Variant="Variant.Filled"
                                            Color="Color.Primary"
                                            Disabled="@IsSavingPlaylistStories"
@@ -5281,6 +5313,7 @@
         }
     }
 </section>
+</div>
 
 @code {
     private int _activeAdminTabIndex;
@@ -7606,8 +7639,7 @@
 
     private bool ValidateNewSubscriberPassword()
     {
-        if (string.IsNullOrWhiteSpace(NewSubscriberPassword) ||
-            NewSubscriberPassword.Length is < 6 or > 200)
+        if (!AdminSubscriberManagementLogic.IsValidSubscriberPassword(NewSubscriberPassword))
         {
             SetError(T("Wagwoord moet tussen 6 en 200 karakters wees.", "Password must be between 6 and 200 characters."));
             return false;
@@ -7624,8 +7656,7 @@
 
     private bool ValidateForcedSubscriberPassword()
     {
-        if (string.IsNullOrWhiteSpace(ForcedSubscriberPassword) ||
-            ForcedSubscriberPassword.Length is < 6 or > 200)
+        if (!AdminSubscriberManagementLogic.IsValidSubscriberPassword(ForcedSubscriberPassword))
         {
             SetError(T("Wagwoord moet tussen 6 en 200 karakters wees.", "Password must be between 6 and 200 characters."));
             return false;

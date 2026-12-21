@@ -29,16 +29,6 @@
     width: 100%;
 }
 
-.admin-search {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: nowrap;
-    gap: 0.6rem;
-    justify-content: flex-end;
-    margin-inline-start: auto;
-    width: 100%;
-}
-
 .admin-btn,
 .admin-btn:disabled,
 .admin-btn.admin-btn-secondary {
@@ -83,15 +73,6 @@
 .admin-icon-btn i {
     font-size: 0.95rem;
     line-height: 1;
-}
-
-.store-admin-actions {
-    display: inline-flex;
-    width: 100%;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.55rem;
-    flex-wrap: nowrap;
 }
 
 .store-admin-search {
