@@ -1,10 +1,81 @@
-.notification-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: .85rem;
-    overflow-wrap: anywhere;
-    color: #eaf1f8;
+.notification-heading, .notification-footer, .audience, .actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
 }
 
-.notification-form strong { color: #eaf1f8; }
-.notification-form p { color: #c1d2e4; margin: 0; }
+.notification-heading > i {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    font-size: 1.25rem;
+    color: #91e6d5;
+    background: #203d44;
+    border-radius: .875rem;
+}
+
+.notification-heading > div { min-width: 0; }
+.notification-heading h2 {
+    color: #f3f8fd;
+    font: 600 1.25rem/1.3 Poppins, sans-serif;
+    margin: 0;
+    text-wrap: balance;
+}
+
+.notification-heading p {
+    font: 400 .875rem/1.5 Poppins, sans-serif;
+    margin: .25rem 0 0;
+    color: #b8cadb;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.notification-footer {
+    --mud-palette-primary: #88dfce;
+    --mud-palette-primary-text: #0d292c;
+    --mud-palette-primary-darken: #73cebd;
+    --mud-palette-text-primary: #d6e2ed;
+    --mud-palette-action-disabled: #a6b6c6;
+    --mud-palette-action-disabled-background: #324558;
+    width: 100%;
+    justify-content: space-between;
+}
+
+.audience { gap: .75rem; line-height: 1.45; }
+.audience i { color: #9fb7ca; }
+.audience strong { display: block; font-size: .875rem; font-weight: 600; }
+.audience small { display: block; font-size: .8125rem; color: #b4c5d5; }
+.actions { gap: .5rem; flex: none; }
+.actions ::deep .mud-button-root {
+    min-height: 44px;
+    padding: .625rem 1rem;
+    border-radius: .625rem;
+    font-size: .875rem;
+    font-weight: 600;
+    text-transform: none;
+    box-shadow: none;
+    transition: none;
+}
+
+.actions ::deep button:focus-visible {
+    outline: 2px solid #88dfce;
+    outline-offset: 2px;
+}
+
+@media (max-width: 660px) {
+    .notification-heading { gap: .75rem; }
+    .notification-heading h2 { font-size: 1.0625rem; }
+    .notification-heading p { font-size: .8125rem; }
+    .notification-footer { flex-direction: column; align-items: stretch; gap: .75rem; }
+    .actions ::deep .mud-button-root { padding-inline: .75rem; }
+    .actions ::deep .mud-button-filled { flex: 1; }
+}
+
+@media (max-width: 365px) {
+    .actions i { display: none; }
+    .actions ::deep .mud-button-root { padding-inline: .5rem; font-size: .8125rem; }
+}

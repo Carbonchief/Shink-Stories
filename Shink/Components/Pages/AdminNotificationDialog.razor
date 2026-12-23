@@ -1,26 +1,41 @@
-<MudDialog Class="admin-solid-dialog" ContentClass="admin-solid-dialog-content">
-    <DialogContent>
-        <div class="notification-form">
-            <p><strong>@ItemTitle</strong> · @(Kind == AdminNotificationKind.Product
-                ? T("Slegs in die inkassie. Net jy kry die toets. Alle aktiewe intekenaars kry die finale boodskap.",
-                    "Inbox only. Tests go only to you. All active subscribers receive the final message.")
-                : T("Net jy kry die toets. Die finale kennisgewing gaan na alle aktiewe intekenaars se inkassies en toestelle wat push toelaat.",
-                    "Tests go only to you. The full notification goes to all active subscribers’ inboxes and opted-in devices."))</p>
-            <AdminNotificationComposer Kind="Kind" ItemId="ItemId" ItemTitle="@ItemTitle" AdminEmail="@AdminEmail"
-                                       LanguageCode="@LanguageCode" ImageUrl="@ImageUrl" TestingChanged="testing => _busy = testing"
-                                       @bind-Title="_title" @bind-Message="_message" Disabled="_busy"
-                                       Schedule="_schedule" TimingChanged="StateHasChanged" />
-            @if (_error is not null)
-            {
-                <MudAlert Severity="Severity.Error">@_error</MudAlert>
-            }
+<MudDialog Class="admin-solid-dialog admin-notification-dialog" ContentClass="admin-solid-dialog-content">
+    <TitleContent>
+        <div class="notification-heading">
+            <i class="fa-regular fa-bell" aria-hidden="true"></i>
+            <div>
+                <h2>@Dialog.Title</h2>
+                <p title="@ItemTitle">@KindLabel · @ItemTitle</p>
+            </div>
         </div>
+    </TitleContent>
+    <DialogContent>
+        <AdminNotificationComposer Kind="Kind" ItemId="ItemId" ItemTitle="@ItemTitle" AdminEmail="@AdminEmail"
+                                   LanguageCode="@LanguageCode" ImageUrl="@ImageUrl" TestingChanged="testing => _testing = testing"
+                                   @bind-Title="_title" @bind-Message="_message" Disabled="Busy"
+                                   Schedule="_schedule" TimingChanged="StateHasChanged" />
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
     </DialogContent>
     <DialogActions>
-        <MudButton Disabled="_busy" OnClick="Dialog.Cancel">@T("Kanselleer", "Cancel")</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !AdminNotificationRequest.IsValidText(_title, _message))" OnClick="SubmitAsync">
-            @(Scheduled is not null ? T("Stoor veranderinge", "Save changes")
-                : _schedule.Later ? T("Skeduleer", "Schedule") : T("Stuur nou", "Send now"))
-        </MudButton>
+        <div class="notification-footer">
+            <div class="audience">
+                <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+                <div>
+                    <strong>@T("Alle aktiewe intekenaars", "All active subscribers")</strong>
+                    <small>@(Kind == AdminNotificationKind.Product
+                        ? T("Slegs inkassie", "Inbox only")
+                        : T("Inkassie en push op toestelle wat dit toelaat", "Inbox and push on opted-in devices"))</small>
+                </div>
+            </div>
+            <div class="actions">
+                <MudButton Disabled="Busy" OnClick="Dialog.Cancel">@T("Kanselleer", "Cancel")</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanSubmit)" OnClick="SubmitAsync">
+                    <i class="fa-solid @(Scheduled is not null ? "fa-check" : _schedule.Later ? "fa-calendar-days" : "fa-paper-plane")" aria-hidden="true"></i>
+                    @SubmitLabel
+                </MudButton>
+            </div>
+        </div>
     </DialogActions>
 </MudDialog>

@@ -22,7 +22,24 @@ public partial class AdminNotificationDialog
     private string _title = "";
     private string _message = "";
     private string? _error;
-    private bool _busy;
+    private bool _testing;
+    private bool _submitting;
+    private bool Busy => _submitting || _testing;
+    private bool CanSubmit => !Busy && AdminNotificationRequest.IsValidText(_title, _message)
+        && _schedule.TryGetScheduledFor(out _);
+    private string KindLabel => Kind switch
+    {
+        AdminNotificationKind.Story => T("Storie", "Story"),
+        AdminNotificationKind.Playlist => T("Speellys", "Playlist"),
+        _ => T("Produk", "Product")
+    };
+
+    private string SubmitLabel => (Scheduled is not null, _schedule.Later) switch
+    {
+        (true, _) => _submitting ? T("Stoor…", "Saving…") : T("Stoor veranderinge", "Save changes"),
+        (_, true) => _submitting ? T("Skeduleer…", "Scheduling…") : T("Skeduleer", "Schedule"),
+        _ => _submitting ? T("Stuur…", "Sending…") : T("Stuur aan almal", "Send to all")
+    };
 
     internal static async Task<DialogResult?> OpenAsync(IDialogService dialogs, string label, string? email,
         string language, AdminNotificationKind kind, Guid itemId, string itemTitle, string? imageUrl,
@@ -39,7 +56,11 @@ public partial class AdminNotificationDialog
             { d => d.Scheduled, scheduled }
         };
         var dialog = await dialogs.ShowAsync<AdminNotificationDialog>(label, parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false });
+            new DialogOptions
+            {
+                MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false,
+                BackgroundClass = "notification-backdrop"
+            });
         return await dialog.Result;
     }
 
@@ -63,14 +84,12 @@ public partial class AdminNotificationDialog
 
     private async Task SubmitAsync()
     {
-        if (_busy || !AdminNotificationRequest.IsValidText(_title, _message)) return;
+        if (Busy || !AdminNotificationRequest.IsValidText(_title, _message)) return;
         if (!_schedule.TryGetScheduledFor(out var scheduledFor) || (Scheduled is not null && !scheduledFor.HasValue))
-        {
-            _error = T("Kies ’n datum en tyd in die toekoms.", "Choose a future date and time.");
             return;
-        }
 
-        _busy = true;
+        _error = null;
+        _submitting = true;
         try
         {
             if (Scheduled is { } entry)
@@ -96,7 +115,7 @@ public partial class AdminNotificationDialog
             _error = T("Kon nie bevestig nie. Probeer weer hier of kyk onder Kennisgewings.",
                 "Could not confirm the request. Retry here or check Notifications.");
         }
-        finally { _busy = false; }
+        finally { _submitting = false; }
     }
 
     private string T(string af, string en) => LanguageCode == "en" ? en : af;

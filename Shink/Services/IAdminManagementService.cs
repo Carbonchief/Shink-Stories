@@ -150,6 +150,7 @@ public interface IAdminManagementService
         IReadOnlyList<AdminPlaylistStorySaveItem> orderedStories,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AdminNotificationTarget>> GetManualNotificationTargetsAsync(string? adminEmail, CancellationToken cancellationToken = default);
     Task<AdminNotificationTestResult> SendTestNotificationAsync(string? adminEmail, AdminNotificationTestRequest request, CancellationToken cancellationToken = default);
     Task<bool> QueueManualNotificationAsync(string? adminEmail, AdminNotificationRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AdminNotificationEntry>> GetManualNotificationsAsync(string? adminEmail, CancellationToken cancellationToken = default);
@@ -731,6 +732,8 @@ public sealed record AdminStoreProductRecord(
 
 public enum AdminNotificationKind { Story, Playlist, Product }
 
+public sealed record AdminNotificationTarget(AdminNotificationKind Kind, Guid ItemId, string Title, string Slug, string? ImagePath);
+
 public sealed record AdminNotificationTestRequest(Guid RequestId, AdminNotificationKind Kind, Guid? ItemId,
     string ItemTitle, string Title, string Message);
 
@@ -760,7 +763,13 @@ public sealed record AdminNotificationEntry(
     string Message,
     [property: JsonPropertyName("scheduled_for")] DateTimeOffset ScheduledFor,
     string State,
-    [property: JsonPropertyName("image_path")] string? ImagePath);
+    [property: JsonPropertyName("image_path")] string? ImagePath)
+{
+    [JsonPropertyName("created_at")] public DateTimeOffset CreatedAt { get; init; }
+
+    // For immediate sends the queue sets both timestamps to the same transaction time.
+    public bool IsPendingSchedule => State == "pending" && ScheduledFor > CreatedAt;
+}
 
 public sealed record AdminStoreProductSaveRequest(
     Guid? StoreProductId,

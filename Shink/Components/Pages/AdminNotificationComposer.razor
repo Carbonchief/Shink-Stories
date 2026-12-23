@@ -4,42 +4,62 @@
             <label>
                 <span>@T("Titel", "Title") <small>@Title.Length / @AdminNotificationRequest.TitleLimit</small></span>
                 <input type="text" maxlength="@AdminNotificationRequest.TitleLimit" required disabled="@Busy"
+                       aria-invalid="@(InvalidTitle ? "true" : "false")"
                        @bind:get="Title" @bind:set="UpdateTitleAsync" @bind:event="oninput" />
-                @if (string.IsNullOrWhiteSpace(Title) || Title.Length > AdminNotificationRequest.TitleLimit)
+                @if (InvalidTitle)
                 {
-                    <em>@T("Gebruik 1 tot 120 karakters.", "Use 1 to 120 characters.")</em>
+                    <small class="error" role="status">@T("Voer ’n titel van 1 tot 120 karakters in.", "Enter a title of 1 to 120 characters.")</small>
                 }
             </label>
             <label>
                 <span>@T("Boodskap", "Message") <small>@Message.Length / @AdminNotificationRequest.MessageLimit</small></span>
-                <textarea maxlength="@AdminNotificationRequest.MessageLimit" rows="4" required disabled="@Busy"
+                <textarea maxlength="@AdminNotificationRequest.MessageLimit" rows="3" required disabled="@Busy"
+                          aria-invalid="@(InvalidMessage ? "true" : "false")"
                           @bind:get="Message" @bind:set="UpdateMessageAsync" @bind:event="oninput"></textarea>
-                @if (string.IsNullOrWhiteSpace(Message))
+                @if (InvalidMessage)
                 {
-                    <em>@T("Voer ’n boodskap in.", "Enter a message.")</em>
+                    <small class="error" role="status">@T("Voer ’n boodskap van 1 tot 200 karakters in.", "Enter a message of 1 to 200 characters.")</small>
                 }
             </label>
             <AdminNotificationTiming Schedule="Schedule" LanguageCode="@LanguageCode" Disabled="Busy" TimingChanged="OnTimingChangedAsync" />
             <div class="notification-test">
-                <MudButton ButtonType="ButtonType.Button" Color="Color.Primary" Variant="Variant.Outlined"
-                           Disabled="@(!CanTest)" OnClick="SendTestAsync">
-                    <i class="fa-solid fa-flask me-2" aria-hidden="true"></i>
-                    @(_testing ? T("Stuur toets…", "Sending test…") : T("Stuur toets aan my", "Send test to me"))
-                </MudButton>
-                @if (ItemId is null)
+                <div class="test-action">
+                    <MudButton ButtonType="ButtonType.Button" Color="Color.Primary" Variant="Variant.Outlined"
+                               Disabled="@(!CanTest)" OnClick="SendTestAsync">
+                        <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                        @(_testing ? T("Stuur toets…", "Sending test…") : T("Stuur toets aan my", "Send test to me"))
+                    </MudButton>
+                    <div class="recipient">
+                        <strong><i class="fa-solid fa-lock" aria-hidden="true"></i>@T("Net jy", "Only you")</strong>
+                        <small>@AdminEmail</small>
+                    </div>
+                </div>
+                @if (string.IsNullOrWhiteSpace(AdminEmail))
+                {
+                    <small>@T("Meld as administrateur aan om ’n toets te stuur.", "Sign in as an admin to send a test.")</small>
+                }
+                else if (string.IsNullOrWhiteSpace(ItemTitle))
+                {
+                    <small>@T("Voer die produknaam in om ’n toets te stuur.", "Enter the product name to send a test.")</small>
+                }
+                else if (ItemId is null)
                 {
                     <small>@T("Voor jy die produk stoor, bevat die toets net die titel en boodskap.",
                         "Until you save the product, the test includes only the title and message.")</small>
                 }
-                <small role="status" class="@(_testFeedback is null ? null : _testSucceeded ? "test-success" : "test-error")">
-                    @(_testFeedback ?? AdminEmail)
+                <small role="status" class="@(_testSucceeded ? "test-success" : "error")">
+                    @if (_testFeedback is not null)
+                    {
+                        <i class="fa-solid @(_testSucceeded ? "fa-circle-check" : "fa-circle-exclamation")" aria-hidden="true"></i>
+                        @_testFeedback
+                    }
                 </small>
             </div>
         </div>
         <div class="previews">
             @if (Kind != AdminNotificationKind.Product)
             {
-                <div class="caption">@T("Push-voorskou", "Push preview")</div>
+                <div class="caption"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>@T("Push-voorskou", "Push preview")</div>
                 <div class="push" lang="af">
                     <img src="/branding/schink_appicon.png" alt="" width="40" height="40" />
                     <div class="push-text">
@@ -53,7 +73,7 @@
                     }
                 </div>
             }
-            <div class="caption">@T("Inkassievoorskou", "Inbox preview")</div>
+            <div class="caption"><i class="fa-solid fa-inbox" aria-hidden="true"></i>@T("Inkassievoorskou", "Inbox preview")</div>
             <div class="inbox @(Kind == AdminNotificationKind.Product ? "shop" : "")" lang="af">
                 <div class="cover">
                     <img class="art" src="@(UsePlaceholder ? "/branding/schink-placeholder.png" : ImageUrl)" alt=""
@@ -67,10 +87,10 @@
                 </div>
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </div>
-            <small>@(Kind == AdminNotificationKind.Product
+            <small class="preview-note">@(Kind == AdminNotificationKind.Product
                 ? T("Geen push-kennisgewing word gestuur nie. Net die webwerf se inkassie bevat ’n skakel na die produk.",
                     "No push notification will be sent. Only the website inbox links to the product.")
-                : T("Teks en prente kan anders vertoon op elke toestel.", "Text and images may appear differently on each device."))</small>
+                : T("Die uitleg kan per toestel verskil.", "Layout may vary by device."))</small>
         </div>
     </div>
 </div>

@@ -29,6 +29,8 @@ public partial class AdminNotificationComposer
     private string? _testFeedback;
     private AdminNotificationTestRequest? _lastTest;
     private bool Busy => Disabled || _testing;
+    private bool InvalidTitle => string.IsNullOrWhiteSpace(Title) || Title.Length > AdminNotificationRequest.TitleLimit;
+    private bool InvalidMessage => string.IsNullOrWhiteSpace(Message) || Message.Length > AdminNotificationRequest.MessageLimit;
     private bool CanTest => !Busy && !string.IsNullOrWhiteSpace(AdminEmail) && !string.IsNullOrWhiteSpace(ItemTitle)
         && AdminNotificationRequest.IsValidText(Title, Message);
 

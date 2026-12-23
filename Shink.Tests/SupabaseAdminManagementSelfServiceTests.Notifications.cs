@@ -7,6 +7,108 @@ namespace Shink.Tests;
 public partial class SupabaseAdminManagementSelfServiceTests
 {
     [TestMethod]
+    public async Task ManualNotifications_ImmediateSendsQueueWithoutADateAndNeverAppearAsEditableSchedules()
+    {
+        const string email = "admin@example.com";
+        var timing = new AdminNotificationSchedule();
+        Assert.IsTrue(timing.TryGetScheduledFor(out var scheduledFor));
+        Assert.IsNull(scheduledFor);
+        var notification = new AdminNotificationRequest(Guid.NewGuid(), AdminNotificationKind.Story, Guid.NewGuid(),
+            "Storie", "Luister saam", "Dis storietyd!", scheduledFor);
+        var queuedAt = DateTimeOffset.UtcNow;
+        var sends = 0;
+        var admin = CreateService(new RecordingHandler(request =>
+        {
+            if (IsSupabaseGet(request, "/rest/v1/admin_users"))
+                return JsonResponse("""[{"email":"admin@example.com"}]""");
+            if (IsSupabaseGet(request, "/rest/v1/admin_manual_notifications"))
+            {
+                StringAssert.Contains(request.RequestUri!.Query, "created_at");
+                return JsonResponse(JsonSerializer.Serialize(new[] { new {
+                    request_id = notification.RequestId, revision = 1, kind = "story", item_id = notification.ItemId,
+                    item_title = notification.ItemTitle, title = notification.Title, message = notification.Message,
+                    created_at = queuedAt, scheduled_for = queuedAt, state = "pending" } }));
+            }
+            Assert.AreEqual(HttpMethod.Post, request.Method);
+            Assert.AreEqual("/rest/v1/rpc/queue_manual_notification", request.RequestUri!.AbsolutePath);
+            using var doc = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            Assert.AreEqual(JsonValueKind.Null, doc.RootElement.GetProperty("p_scheduled_for").ValueKind);
+            Assert.AreEqual(notification.RequestId, doc.RootElement.GetProperty("p_request_id").GetGuid());
+            sends++;
+            return JsonResponse("true");
+        }));
+
+        Assert.IsTrue(await admin.QueueManualNotificationAsync(email, notification));
+        var entry = (await admin.GetManualNotificationsAsync(email)).Single();
+        Assert.AreEqual(1, sends);
+        Assert.IsFalse(entry.IsPendingSchedule);
+        var scheduled = entry with { ScheduledFor = queuedAt.AddDays(1) };
+        Assert.IsTrue(scheduled.IsPendingSchedule);
+        Assert.IsFalse((scheduled with { State = "queued" }).IsPendingSchedule);
+        Assert.IsFalse((scheduled with { State = "skipped" }).IsPendingSchedule);
+    }
+
+    [TestMethod]
+    public async Task ManualNotifications_PickerListsOnlyPlayablePublishedItemsAndEnabledProducts()
+    {
+        var audio = Guid.NewGuid();
+        var video = Guid.NewGuid();
+        var future = Guid.NewGuid();
+        var playlist = Guid.NewGuid();
+        var system = Guid.NewGuid();
+        var unavailable = Guid.NewGuid();
+        var product = Guid.NewGuid();
+        var admin = CreateService(new RecordingHandler(request =>
+        {
+            Assert.AreEqual(HttpMethod.Get, request.Method);
+            var query = request.RequestUri!.Query;
+            switch (request.RequestUri.AbsolutePath)
+            {
+                case "/rest/v1/admin_users":
+                    return JsonResponse("""[{"email":"admin@example.com"}]""");
+                case "/rest/v1/stories":
+                    StringAssert.Contains(query, "status=eq.published");
+                    return JsonResponse($$"""
+                        [
+                            {"story_id":"{{audio}}","title":" Storie ","slug":"storie","audio_object_key":"s.mp3","thumbnail_image_path":" ","cover_image_path":"~/cover.jpg"},
+                            {"story_id":"{{video}}","title":"Video","slug":"film","story_type":"video","video_object_key":"s.mp4"},
+                            {"story_id":"{{future}}","title":"Later","slug":"later","audio_object_key":"new.mp3","published_at":"2099-12-31T10:00:00Z"},
+                            {"story_id":"{{Guid.NewGuid()}}","title":"No video","slug":"missing","story_type":"video","audio_object_key":"a.mp3"}
+                        ]
+                        """);
+                case "/rest/v1/story_playlists":
+                    StringAssert.Contains(query, "is_enabled=eq.true");
+                    return JsonResponse($$"""
+                        [
+                            {"playlist_id":"{{playlist}}","title":"Speellys","slug":"lys","showcase_image_path":"/show.jpg","logo_image_path":"/logo.jpg"},
+                            {"playlist_id":"{{system}}","title":"Persoonlik","slug":"my-stories","system_key":"my-stories"},
+                            {"playlist_id":"{{unavailable}}","title":"Later","slug":"later"},
+                            {"playlist_id":"{{Guid.NewGuid()}}","title":"Alles","slug":"all-stories"}
+                        ]
+                        """);
+                case "/rest/v1/story_playlist_items":
+                    return JsonResponse($$"""
+                        [
+                            {"playlist_id":"{{playlist}}","story_id":"{{video}}"},
+                            {"playlist_id":"{{system}}","story_id":"{{audio}}"},
+                            {"playlist_id":"{{unavailable}}","story_id":"{{future}}"}
+                        ]
+                        """);
+                case "/rest/v1/store_products":
+                    StringAssert.Contains(query, "is_enabled=eq.true");
+                    return JsonResponse($$"""[{"store_product_id":"{{product}}","name":"Boek","slug":"boek","image_path":"/boek.jpg"}]""");
+                default:
+                    throw new InvalidOperationException("Unexpected request.");
+            }
+        }));
+        var targets = await admin.GetManualNotificationTargetsAsync("admin@example.com");
+        CollectionAssert.AreEqual(new[] { "Alles", "Boek", "Speellys", "Storie", "Video" }, targets.Select(t => t.Title).ToArray());
+        Assert.AreEqual(new AdminNotificationTarget(AdminNotificationKind.Story, audio, "Storie", "storie", "/cover.jpg"), targets[3]);
+        Assert.AreEqual(new AdminNotificationTarget(AdminNotificationKind.Playlist, playlist, "Speellys", "lys", "/show.jpg"), targets[2]);
+        Assert.AreEqual(new AdminNotificationTarget(AdminNotificationKind.Product, product, "Boek", "boek", "/boek.jpg"), targets[1]);
+    }
+
+    [TestMethod]
     public void ManualNotifications_UseSouthAfricanTimeAndNeverFallBackToImmediateForInvalidInput()
     {
         var timing = new AdminNotificationSchedule { Later = true };
@@ -48,6 +150,7 @@ public partial class SupabaseAdminManagementSelfServiceTests
         }));
         var notification = new AdminNotificationRequest(Guid.NewGuid(), AdminNotificationKind.Story, Guid.NewGuid(), "Storie", "Titel", "Toets", null);
         const string user = "member@example.com";
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => admin.GetManualNotificationTargetsAsync(user));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => admin.SendTestNotificationAsync(user,
             new(Guid.NewGuid(), notification.Kind, notification.ItemId, notification.ItemTitle, notification.Title, notification.Message)));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => admin.QueueManualNotificationAsync(user, notification));

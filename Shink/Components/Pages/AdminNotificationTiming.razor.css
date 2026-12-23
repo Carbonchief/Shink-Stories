@@ -1,21 +1,100 @@
-.notification-timing, .notification-date {
+.notification-timing {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .5rem;
-    min-width: 0;
+    font-size: .875rem;
+    font-weight: 600;
 }
 
-.notification-timing input[type=checkbox] {
-    accent-color: #a3e7da;
-    margin-right: .25rem;
+fieldset, legend {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    float: none;
+}
+
+.choices {
+    display: grid;
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, 1.6fr);
+    gap: .5rem;
+    margin-top: .5rem;
+}
+
+.choices label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+    padding: .5rem .75rem;
+    color: #d1dce7;
+    background: #14202d;
+    border: 1px solid #526b81;
+    border-radius: .625rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.choices input {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    border: 1.5px solid #9eafc1;
+    border-radius: 50%;
+    cursor: inherit;
+}
+
+.choices input:checked {
+    background: #88dfce;
+    border-color: #88dfce;
+}
+
+.choices input:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid #11272d;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+
+.choices label:hover { border-color: #a8bbc9; }
+.choices label:has(:checked) {
+    color: #a4f1e2;
+    background: #203e44;
+    border-color: #72cabb;
+}
+
+fieldset:disabled label { cursor: default; opacity: .7; }
+fieldset + .notification-date { margin-top: .5rem; }
+
+.notification-date span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem;
 }
 
 .notification-date input {
-    color-scheme: dark;
-    color: #eaf1f8;
-    background: #16212d;
-    border: 1px solid #40576b;
-    border-radius: .5rem;
-    padding: .6rem;
+    display: block;
     min-width: 0;
-    width: 100%;
+    color-scheme: dark;
+    font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 360px) {
+    .choices { grid-template-columns: minmax(5rem, 1fr) 2fr; }
+    .choices label { padding-inline: .5rem; font-size: .8125rem; }
+}
+
+@media (forced-colors: active) {
+    .choices input { appearance: auto; }
+    .choices input:checked::after { content: none; }
 }

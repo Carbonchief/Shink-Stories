@@ -1077,6 +1077,55 @@ body.schink-night-mode .luister-page-shell .luister-playlist-link {
     overflow: hidden !important;
 }
 
+.mud-overlay.notification-backdrop .mud-overlay-scrim {
+    background-color: rgb(5 10 17 / 74%);
+    backdrop-filter: blur(4px);
+}
+
+.notification-delete + .mud-dialog {
+    border: 1px solid #3f5a72;
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+}
+
+.notification-delete + .mud-dialog .mud-button-root {
+    min-height: 44px;
+    border-radius: .625rem;
+}
+
+.notification-delete + .mud-dialog .mud-message-box__yes-button {
+    --mud-palette-primary: #ffacac;
+    --mud-palette-primary-rgb: 255, 172, 172;
+    background-color: #ffacac14;
+}
+
+.mud-dialog.admin-solid-dialog.admin-notification-dialog {
+    --notification-pad: clamp(1rem, 3vw, 1.5rem);
+    box-shadow: 0 4px 16px #030c153d, 0 24px 72px #030c1580 !important;
+}
+
+.mud-dialog.admin-notification-dialog .mud-dialog-title,
+.mud-dialog.admin-notification-dialog .mud-dialog-actions {
+    padding: 1rem var(--notification-pad) !important;
+}
+
+.mud-dialog.admin-notification-dialog .mud-dialog-content {
+    padding: var(--notification-pad);
+}
+
+@media (max-width: 660px) {
+    .mud-dialog.admin-solid-dialog.admin-notification-dialog {
+        width: calc(100vw - 1rem) !important;
+        max-height: calc(100dvh - 1rem) !important;
+        margin: .5rem;
+    }
+
+    .mud-dialog.admin-notification-dialog .mud-dialog-title,
+    .mud-dialog.admin-notification-dialog .mud-dialog-actions {
+        padding-block: .75rem !important;
+    }
+}
+
 .mud-dialog.featured-images-dialog {
     --mud-palette-primary: #88dfce;
     --mud-palette-primary-text: #102a29;

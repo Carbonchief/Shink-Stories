@@ -1,0 +1,68 @@
+<div class="picker">
+    <h3>@T("Kies wat jy wil deel", "Choose what to share")</h3>
+    @if (_failed)
+    {
+        <p role="alert">@T("Kon nie die lys laai nie. Kies Verfris om weer te probeer.",
+            "Couldn’t load the list. Select Refresh to try again.")</p>
+    }
+    else if (_targets is null)
+    {
+        <p role="status">@T("Laai stories, speellyste en produkte…", "Loading stories, playlists and products…")</p>
+    }
+    else
+    {
+        var query = _search.Trim();
+        var matches = _targets.Where(t => t.Kind == _kind && t.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        <div class="kinds">
+            @foreach (var kind in Enum.GetValues<AdminNotificationKind>())
+            {
+                <button type="button" disabled="@Disabled" aria-pressed="@(kind == _kind ? "true" : "false")"
+                        @onclick="() => SelectKind(kind)">
+                    <i class="fa-solid @Icon(kind)" aria-hidden="true"></i>
+                    @Label(kind)
+                </button>
+            }
+        </div>
+        <label class="search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" disabled="@Disabled" placeholder="@SearchLabel" aria-label="@SearchLabel"
+                   @bind="_search" @bind:event="oninput" />
+        </label>
+        @if (_kind == AdminNotificationKind.Product)
+        {
+            <small>@T("Produkte verskyn net in die inkassie.", "Products appear in the inbox only.")</small>
+        }
+        @if (matches.Length == 0)
+        {
+            <p role="status">@(string.IsNullOrWhiteSpace(_search)
+                ? T("Geen beskikbare items in dié kategorie nie.", "No eligible items in this category.")
+                : T("Geen resultate nie. Probeer ’n ander titel.", "No matches. Try another title."))</p>
+        }
+        else
+        {
+            <div class="results" @key="_kind">
+                @foreach (var item in matches)
+                {
+                    var image = Admin.ResolvePreviewImageUrl(item.ImagePath);
+                    <button @key="item.ItemId" type="button" disabled="@Disabled" @onclick="() => Selected.InvokeAsync(item)">
+                        @if (image is not null && !_missingImages.Contains(item.ItemId))
+                        {
+                            <img src="@image" alt="" width="40" height="40" loading="lazy" @onerror="() => _missingImages.Add(item.ItemId)" />
+                        }
+                        else
+                        {
+                            <i class="fallback fa-solid @Icon(item.Kind)" aria-hidden="true"></i>
+                        }
+                        <span>@item.Title
+                            @if (_duplicates.Contains((item.Kind, item.Title)))
+                            {
+                                <small>@item.Slug</small>
+                            }
+                        </span>
+                        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                    </button>
+                }
+            </div>
+        }
+    }
+</div>

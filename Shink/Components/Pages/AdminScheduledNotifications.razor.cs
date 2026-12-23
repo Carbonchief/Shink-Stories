@@ -1,6 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using Shink.Components.Content;
 using Shink.Services;
 
 namespace Shink.Components.Pages;
@@ -16,16 +16,32 @@ public partial class AdminScheduledNotifications
     private IReadOnlyList<AdminNotificationEntry>? _entries;
     private bool _busy;
     private bool _error;
+    private bool _showPicker;
+    private int _pickerVersion;
 
     protected override Task OnInitializedAsync() => RefreshAsync();
 
-    private Task RefreshAsync() => LoadAsync();
+    private Task RefreshAsync()
+    {
+        if (_showPicker) _pickerVersion++;
+        return LoadAsync();
+    }
+
+    private Task ComposeAsync(AdminNotificationTarget target) => LoadAsync(async () =>
+    {
+        var result = await AdminNotificationDialog.OpenAsync(Dialogs, T("Nuwe kennisgewing", "New notification"),
+            AdminEmail, LanguageCode, target.Kind, target.ItemId, target.Title, Admin.ResolvePreviewImageUrl(target.ImagePath));
+        if (result is not { Canceled: false, Data: bool scheduled }) return;
+        _showPicker = false;
+        Snackbar.Add(scheduled ? T("Kennisgewing geskeduleer.", "Notification scheduled.")
+            : T("Kennisgewing in die tou.", "Notification queued."), Severity.Success);
+    });
 
     private Task EditAsync(AdminNotificationEntry entry) => LoadAsync(async () =>
     {
         var kind = Enum.Parse<AdminNotificationKind>(entry.Kind, ignoreCase: true);
-        var image = string.IsNullOrWhiteSpace(entry.ImagePath) ? null : StoryItem.RewriteImagePathForBrowser(entry.ImagePath);
-        var result = await AdminNotificationDialog.OpenAsync(Dialogs, T("Wysig geskeduleerde kennisgewing", "Edit scheduled notification"),
+        var image = Admin.ResolvePreviewImageUrl(entry.ImagePath);
+        var result = await AdminNotificationDialog.OpenAsync(Dialogs, T("Wysig kennisgewing", "Edit notification"),
             AdminEmail, LanguageCode, kind, entry.ItemId, entry.ItemTitle, image, entry);
         if (result is { Canceled: false })
             Snackbar.Add(T("Geskeduleerde kennisgewing gestoor.", "Scheduled notification saved."), Severity.Success);
@@ -34,9 +50,10 @@ public partial class AdminScheduledNotifications
     private Task DeleteAsync(AdminNotificationEntry entry) => LoadAsync(async () =>
     {
         var confirm = await Dialogs.ShowMessageBoxAsync(T("Verwyder geskeduleerde kennisgewing?", "Delete scheduled notification?"),
-            $"{entry.Title} · {LocalTime(entry)} (UTC+2). " + T("Die kennisgewing sal nie gestuur word nie. Jy kan dit nie ongedaan maak nie.",
+            $"“{entry.Title}” · {LocalDate(entry)}, {LocalTime(entry):HH:mm} (UTC+2). " + T("Die kennisgewing sal nie gestuur word nie. Jy kan dit nie ongedaan maak nie.",
                 "This notification won’t be sent. You can’t undo this."),
-            yesText: T("Verwyder", "Delete"), cancelText: T("Behou", "Keep"));
+            yesText: T("Verwyder", "Delete"), cancelText: T("Behou", "Keep"),
+            options: new DialogOptions { BackgroundClass = "notification-backdrop notification-delete", MaxWidth = MaxWidth.ExtraSmall });
         if (confirm != true) return;
         if (await Management.DeleteManualNotificationAsync(AdminEmail, entry.RequestId, entry.Revision))
             Snackbar.Add(T("Geskeduleerde kennisgewing verwyder.", "Scheduled notification deleted."), Severity.Success);
@@ -63,8 +80,11 @@ public partial class AdminScheduledNotifications
         finally { _busy = false; }
     }
 
-    private static string LocalTime(AdminNotificationEntry entry) =>
-        entry.ScheduledFor.ToOffset(AdminNotificationSchedule.SouthAfricaOffset).ToString("yyyy-MM-dd HH:mm");
+    private static DateTimeOffset LocalTime(AdminNotificationEntry entry) =>
+        entry.ScheduledFor.ToOffset(AdminNotificationSchedule.SouthAfricaOffset);
+
+    private string LocalDate(AdminNotificationEntry entry) =>
+        LocalTime(entry).ToString("d MMM yyyy", CultureInfo.GetCultureInfo(T("af-ZA", "en-ZA")));
 
     private string T(string af, string en) => LanguageCode == "en" ? en : af;
     private string KindLabel(string kind) => kind switch

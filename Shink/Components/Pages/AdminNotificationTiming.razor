@@ -1,18 +1,36 @@
 <div class="notification-timing">
     @if (!Schedule.IsEditing)
     {
-        <label>
-            <input type="checkbox" @bind="Schedule.Later" @bind:after="TimingChanged.InvokeAsync" disabled="@Disabled" />
-            @T("Skeduleer vir later", "Schedule for later")
-        </label>
+        <fieldset disabled="@Disabled">
+            <legend>@T("Versending", "Delivery")</legend>
+            <div class="choices">
+                <label>
+                    <input type="radio" name="@_group" checked="@(!Schedule.Later)" @onchange="() => SetLaterAsync(false)" />
+                    @T("Nou", "Now")
+                </label>
+                <label>
+                    <input type="radio" name="@_group" checked="@Schedule.Later" @onchange="() => SetLaterAsync(true)" />
+                    @T("Skeduleer vir later", "Schedule for later")
+                </label>
+            </div>
+        </fieldset>
     }
     @if (Schedule.Later)
     {
+        var valid = Schedule.TryGetScheduledFor(out _);
+        var invalid = !valid && !string.IsNullOrEmpty(Schedule.LocalTime);
         <label class="notification-date">
-            @T("Datum en tyd in Suid-Afrika (UTC+2)", "South African date and time (UTC+2)")
+            <span>@T("Datum en tyd", "Date and time") <small>SAST (UTC+2)</small></span>
             <input type="datetime-local" required disabled="@Disabled" value="@Schedule.LocalTime"
+                   aria-invalid="@(invalid ? "true" : "false")"
                    @onchange="async e => { Schedule.LocalTime = e.Value?.ToString(); await TimingChanged.InvokeAsync(); }" />
         </label>
+        @if (!valid)
+        {
+            <small role="status" class="@(invalid ? "error" : null)">
+                @T("Kies ’n datum en tyd in die toekoms.", "Choose a future date and time.")
+            </small>
+        }
     }
 </div>
 
@@ -21,6 +39,14 @@
     [Parameter, EditorRequired] public string LanguageCode { get; set; } = "af";
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback TimingChanged { get; set; }
+
+    private readonly string _group = $"delivery-{Guid.NewGuid():N}";
+
+    private Task SetLaterAsync(bool later)
+    {
+        Schedule.Later = later;
+        return TimingChanged.InvokeAsync();
+    }
 
     private string T(string af, string en) => LanguageCode == "en" ? en : af;
 }
