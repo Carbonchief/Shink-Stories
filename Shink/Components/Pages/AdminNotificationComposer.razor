@@ -1,0 +1,76 @@
+<div class="composer">
+    <div class="composer-grid">
+        <div class="copy-fields">
+            <label>
+                <span>@T("Titel", "Title") <small>@Title.Length / @AdminNotificationRequest.TitleLimit</small></span>
+                <input type="text" maxlength="@AdminNotificationRequest.TitleLimit" required disabled="@Busy"
+                       @bind:get="Title" @bind:set="UpdateTitleAsync" @bind:event="oninput" />
+                @if (string.IsNullOrWhiteSpace(Title) || Title.Length > AdminNotificationRequest.TitleLimit)
+                {
+                    <em>@T("Gebruik 1 tot 120 karakters.", "Use 1 to 120 characters.")</em>
+                }
+            </label>
+            <label>
+                <span>@T("Boodskap", "Message") <small>@Message.Length / @AdminNotificationRequest.MessageLimit</small></span>
+                <textarea maxlength="@AdminNotificationRequest.MessageLimit" rows="4" required disabled="@Busy"
+                          @bind:get="Message" @bind:set="UpdateMessageAsync" @bind:event="oninput"></textarea>
+                @if (string.IsNullOrWhiteSpace(Message))
+                {
+                    <em>@T("Voer ’n boodskap in.", "Enter a message.")</em>
+                }
+            </label>
+            <AdminNotificationTiming Schedule="Schedule" LanguageCode="@LanguageCode" Disabled="Busy" TimingChanged="OnTimingChangedAsync" />
+            <div class="notification-test">
+                <MudButton ButtonType="ButtonType.Button" Color="Color.Primary" Variant="Variant.Outlined"
+                           Disabled="@(!CanTest)" OnClick="SendTestAsync">
+                    <i class="fa-solid fa-flask me-2" aria-hidden="true"></i>
+                    @(_testing ? T("Stuur toets…", "Sending test…") : T("Stuur toets aan my", "Send test to me"))
+                </MudButton>
+                @if (ItemId is null)
+                {
+                    <small>@T("Voor jy die produk stoor, bevat die toets net die titel en boodskap.",
+                        "Until you save the product, the test includes only the title and message.")</small>
+                }
+                <small role="status" class="@(_testFeedback is null ? null : _testSucceeded ? "test-success" : "test-error")">
+                    @(_testFeedback ?? AdminEmail)
+                </small>
+            </div>
+        </div>
+        <div class="previews">
+            @if (Kind != AdminNotificationKind.Product)
+            {
+                <div class="caption">@T("Push-voorskou", "Push preview")</div>
+                <div class="push" lang="af">
+                    <img src="/branding/schink_appicon.png" alt="" width="40" height="40" />
+                    <div class="push-text">
+                        <div class="meta"><span>Schink Stories</span><span>nou</span></div>
+                        <strong>@Title.Trim()</strong>
+                        <div class="message">@Message.Trim()</div>
+                    </div>
+                    @if (HasPushImage)
+                    {
+                        <img class="art" src="@ImageUrl" alt="" width="46" height="46" @onerror="ImageFailed" />
+                    }
+                </div>
+            }
+            <div class="caption">@T("Inkassievoorskou", "Inbox preview")</div>
+            <div class="inbox @(Kind == AdminNotificationKind.Product ? "shop" : "")" lang="af">
+                <div class="cover">
+                    <img class="art" src="@(UsePlaceholder ? "/branding/schink-placeholder.png" : ImageUrl)" alt=""
+                         width="48" height="48" @onerror="ImageFailed" />
+                    <i class="fa-solid @Badge.Icon" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="meta"><span class="badge">@Badge.Label</span><span>@InboxDate</span></div>
+                    <strong>@Title.Trim()</strong>
+                    <div class="message">@Message.Trim()</div>
+                </div>
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </div>
+            <small>@(Kind == AdminNotificationKind.Product
+                ? T("Geen push-kennisgewing word gestuur nie. Net die webwerf se inkassie bevat ’n skakel na die produk.",
+                    "No push notification will be sent. Only the website inbox links to the product.")
+                : T("Teks en prente kan anders vertoon op elke toestel.", "Text and images may appear differently on each device."))</small>
+        </div>
+    </div>
+</div>

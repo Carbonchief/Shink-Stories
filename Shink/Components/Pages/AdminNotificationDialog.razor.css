@@ -1,0 +1,10 @@
+.notification-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+    overflow-wrap: anywhere;
+    color: #eaf1f8;
+}
+
+.notification-form strong { color: #eaf1f8; }
+.notification-form p { color: #c1d2e4; margin: 0; }

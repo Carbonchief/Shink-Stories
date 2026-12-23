@@ -1,0 +1,26 @@
+<div class="notification-timing">
+    @if (!Schedule.IsEditing)
+    {
+        <label>
+            <input type="checkbox" @bind="Schedule.Later" @bind:after="TimingChanged.InvokeAsync" disabled="@Disabled" />
+            @T("Skeduleer vir later", "Schedule for later")
+        </label>
+    }
+    @if (Schedule.Later)
+    {
+        <label class="notification-date">
+            @T("Datum en tyd in Suid-Afrika (UTC+2)", "South African date and time (UTC+2)")
+            <input type="datetime-local" required disabled="@Disabled" value="@Schedule.LocalTime"
+                   @onchange="async e => { Schedule.LocalTime = e.Value?.ToString(); await TimingChanged.InvokeAsync(); }" />
+        </label>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AdminNotificationSchedule Schedule { get; set; } = null!;
+    [Parameter, EditorRequired] public string LanguageCode { get; set; } = "af";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback TimingChanged { get; set; }
+
+    private string T(string af, string en) => LanguageCode == "en" ? en : af;
+}

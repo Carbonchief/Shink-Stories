@@ -1,0 +1,21 @@
+.notification-timing, .notification-date {
+    display: grid;
+    gap: .5rem;
+    min-width: 0;
+}
+
+.notification-timing input[type=checkbox] {
+    accent-color: #a3e7da;
+    margin-right: .25rem;
+}
+
+.notification-date input {
+    color-scheme: dark;
+    color: #eaf1f8;
+    background: #16212d;
+    border: 1px solid #40576b;
+    border-radius: .5rem;
+    padding: .6rem;
+    min-width: 0;
+    width: 100%;
+}

@@ -16,6 +16,8 @@ public sealed class MobilePushSender(IHttpClientFactory clients, IOptions<Mobile
 
     public async Task<MobilePushSendResult> SendAsync(MobilePushDelivery delivery, CancellationToken cancellationToken)
     {
+        // Also suppress any product delivery queued before the inbox-only rule.
+        if (delivery.NotificationType == "product_featured") return new("failed", "inbox_only");
         if (!options.Value.Supports(delivery.Platform)) return new("retry", "provider_not_configured", 3600);
         using var client = clients.CreateClient("mobile-push-provider");
         return delivery.Platform == "apns"

@@ -731,6 +731,10 @@ public sealed class KennisgewingsPage : ContentPage
                             animate: false);
                     });
                     break;
+                case MobileNotificationNavigationKind.Playlist when target.Value is { } slug:
+                    if (await ClosePageAsync())
+                        await LuisterPage.OpenPlaylistFromNotificationAsync(slug);
+                    break;
                 case MobileNotificationNavigationKind.Character:
                     await _navigationGate.RunAsync(async () =>
                     {
@@ -867,6 +871,8 @@ public sealed class KennisgewingsPage : ContentPage
         {
             "character_unlock" => "Karakter",
             "story_published" => "Nuwe storie",
+            "playlist_featured" => "Speellys",
+            "product_featured" => "Winkel",
             "blog_published" => "Nuwe blog",
             "resource_document_published" => "Nuwe hulpbron",
             _ => "Kennisgewing"

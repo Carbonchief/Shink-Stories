@@ -1,0 +1,66 @@
+<section class="admin-section">
+    <div class="admin-section-head">
+        <div>
+            <h2>@T("Kennisgewings", "Notifications")</h2>
+            <p>@T("Stuur of skeduleer ’n kennisgewing wanneer jy ’n storie, speellys of produk wysig. Alle tye is in Suid-Afrikaanse tyd (UTC+2).",
+                "Send or schedule a notification from a story, playlist or product editor. All times are South African time (UTC+2).")</p>
+        </div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="RefreshAsync">
+            @T("Verfris", "Refresh")
+        </MudButton>
+    </div>
+    @if (_error)
+    {
+        <MudAlert Severity="Severity.Error">@T("Kon nie kennisgewings bevestig nie. Verfris en probeer weer.",
+            "Could not confirm notifications. Refresh and try again.")</MudAlert>
+    }
+    else if (_entries is null)
+    {
+        <p role="status">@T("Laai kennisgewings…", "Loading notifications…")</p>
+    }
+    else
+    {
+        var pending = _entries.Where(n => n.State == "pending").ToArray();
+        var recent = _entries.Where(n => n.State != "pending").Reverse();
+        <h3>@T("Geskeduleer", "Scheduled")</h3>
+        @if (pending.Length == 0)
+        {
+            <p>@T("Geen kennisgewings wag nie.", "No pending notifications.")</p>
+        }
+        @foreach (var entry in pending)
+        {
+            <article @key="entry.RequestId">
+                @Details(entry)
+                <div class="schedule-actions">
+                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="_busy" OnClick="() => EditAsync(entry)">
+                        <i class="fa-solid fa-pen me-2" aria-hidden="true"></i>@T("Wysig", "Edit")
+                    </MudButton>
+                    <MudButton Color="Color.Error" Disabled="_busy" OnClick="() => DeleteAsync(entry)">
+                        <i class="fa-solid fa-trash me-2" aria-hidden="true"></i>@T("Verwyder", "Delete")
+                    </MudButton>
+                </div>
+            </article>
+        }
+        @if (_entries.Count > pending.Length)
+        {
+            <h3>@T("Afgelope 7 dae", "Past 7 days")</h3>
+            @foreach (var entry in recent)
+            {
+                <article @key="entry.RequestId">
+                    @Details(entry)
+                    <span>@(entry.State == "skipped"
+                        ? T("Oorgeslaan omdat die item verander het of onbeskikbaar is.", "Skipped because the item changed or became unavailable.")
+                        : T("In die versendingstou geplaas", "Queued for delivery"))</span>
+                </article>
+            }
+        }
+    }
+</section>
+
+@code {
+    private RenderFragment Details(AdminNotificationEntry entry) => @<div>
+        <small>@KindLabel(entry.Kind) · @LocalTime(entry)@(entry.Title != entry.ItemTitle ? $" · {entry.ItemTitle}" : "")</small>
+        <strong>@entry.Title</strong>
+        <p>@entry.Message</p>
+    </div>;
+}

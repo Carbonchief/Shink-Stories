@@ -150,6 +150,12 @@ public interface IAdminManagementService
         IReadOnlyList<AdminPlaylistStorySaveItem> orderedStories,
         CancellationToken cancellationToken = default);
 
+    Task<AdminNotificationTestResult> SendTestNotificationAsync(string? adminEmail, AdminNotificationTestRequest request, CancellationToken cancellationToken = default);
+    Task<bool> QueueManualNotificationAsync(string? adminEmail, AdminNotificationRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AdminNotificationEntry>> GetManualNotificationsAsync(string? adminEmail, CancellationToken cancellationToken = default);
+    Task<bool> EditManualNotificationAsync(string? adminEmail, AdminNotificationEdit edit, CancellationToken cancellationToken = default);
+    Task<bool> DeleteManualNotificationAsync(string? adminEmail, Guid requestId, int revision, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<AdminStoreProductRecord>> GetStoreProductsAsync(
         string? adminEmail,
         CancellationToken cancellationToken = default);
@@ -723,6 +729,39 @@ public sealed record AdminStoreProductRecord(
     DateTimeOffset? UpdatedAt,
     string CollectionSlug = StoreProductCollections.StoryBuddies);
 
+public enum AdminNotificationKind { Story, Playlist, Product }
+
+public sealed record AdminNotificationTestRequest(Guid RequestId, AdminNotificationKind Kind, Guid? ItemId,
+    string ItemTitle, string Title, string Message);
+
+public sealed record AdminNotificationTestResult(bool InboxCreated, int PushDevices = 0, bool AccountUnavailable = false);
+
+public sealed record AdminNotificationRequest(Guid RequestId, AdminNotificationKind Kind, Guid ItemId,
+    string ItemTitle, string Title, string Message, DateTimeOffset? ScheduledFor)
+{
+    public const int TitleLimit = 120;
+    public const int MessageLimit = 200;
+    public const string NewProductMessage = "Nou beskikbaar in die Schink-winkel.";
+
+    public static bool IsValidText(string? title, string? message) =>
+        !string.IsNullOrWhiteSpace(title) && title.Length <= TitleLimit &&
+        !string.IsNullOrWhiteSpace(message) && message.Length <= MessageLimit;
+}
+
+public sealed record AdminNotificationEdit(Guid RequestId, int Revision, string Title, string Message, DateTimeOffset ScheduledFor);
+
+public sealed record AdminNotificationEntry(
+    [property: JsonPropertyName("request_id")] Guid RequestId,
+    int Revision,
+    string Kind,
+    [property: JsonPropertyName("item_id")] Guid ItemId,
+    [property: JsonPropertyName("item_title")] string ItemTitle,
+    string Title,
+    string Message,
+    [property: JsonPropertyName("scheduled_for")] DateTimeOffset ScheduledFor,
+    string State,
+    [property: JsonPropertyName("image_path")] string? ImagePath);
+
 public sealed record AdminStoreProductSaveRequest(
     Guid? StoreProductId,
     string Slug,
@@ -735,7 +774,11 @@ public sealed record AdminStoreProductSaveRequest(
     int SortOrder,
     bool IsEnabled,
     bool WaivesDeliveryFee,
-    string CollectionSlug = StoreProductCollections.StoryBuddies);
+    string CollectionSlug = StoreProductCollections.StoryBuddies,
+    bool NotifyOnCreate = false,
+    DateTimeOffset? NotificationScheduledFor = null,
+    string? NotificationTitle = null,
+    string? NotificationMessage = null);
 
 public sealed record AdminSubscriptionSettingsSnapshot(
     bool SignupCodeBypassEnabled,

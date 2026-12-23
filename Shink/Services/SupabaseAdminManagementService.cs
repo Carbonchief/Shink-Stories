@@ -2318,6 +2318,11 @@ public sealed partial class SupabaseAdminManagementService(
             return new AdminOperationResult(false, "Kies 'n geldige produkversameling.");
 
         var isNewProduct = request.StoreProductId is null || request.StoreProductId == Guid.Empty;
+        if ((request.NotifyOnCreate && (!isNewProduct || !request.IsEnabled)) ||
+            (request.NotificationScheduledFor is { } scheduled && (!request.NotifyOnCreate || scheduled <= DateTimeOffset.UtcNow)))
+        {
+            return new AdminOperationResult(false, "Kies ’n aktiewe nuwe produk en ’n geldige kennisgewingstyd.");
+        }
         var normalizedImagePath = NormalizeStoreProductImagePath(request.ImagePath);
         if (isNewProduct && string.IsNullOrWhiteSpace(normalizedImagePath))
         {
@@ -2361,6 +2366,17 @@ public sealed partial class SupabaseAdminManagementService(
 
         if (isNewProduct)
         {
+            if (request.NotifyOnCreate)
+            {
+                var title = request.NotificationTitle ?? normalizedName;
+                var message = request.NotificationMessage ?? AdminNotificationRequest.NewProductMessage;
+                if (!AdminNotificationRequest.IsValidText(title, message))
+                    return new AdminOperationResult(false, "Kontroleer die kennisgewing se titel en boodskap.");
+                payload["queue_publication_notification"] = true;
+                payload["notification_scheduled_for"] = request.NotificationScheduledFor?.ToUniversalTime();
+                payload["notification_title"] = title.Trim();
+                payload["notification_message"] = message.Trim();
+            }
             payload["sort_order"] = Math.Clamp(request.SortOrder, -500_000, 500_000);
             var createUri = new Uri(baseUri, "rest/v1/store_products");
             using var createRequest = CreateJsonRequest(HttpMethod.Post, createUri, apiKey, new[] { payload }, "return=representation");
@@ -4354,6 +4370,9 @@ public sealed partial class SupabaseAdminManagementService(
 
         using var document = JsonDocument.Parse(responseBody);
         var root = document.RootElement;
+
+        if (typeof(T) == typeof(bool) && root.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return root.Deserialize<T>(JsonOptions);
 
         if (root.ValueKind == JsonValueKind.Object)
         {

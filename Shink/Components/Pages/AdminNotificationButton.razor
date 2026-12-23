@@ -1,0 +1,37 @@
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudButton Class="admin-action-btn" Variant="Variant.Outlined" Color="Color.Primary"
+           Disabled="@(Disabled || _open)" OnClick="OpenAsync"
+           title='@(Disabled ? T("Stoor eers jou veranderinge.", "Save your changes first.") : Label)'>
+    <i class="fa-regular fa-bell me-2" aria-hidden="true"></i>
+    @Label
+</MudButton>
+
+@code {
+    [Parameter, EditorRequired] public string? AdminEmail { get; set; }
+    [Parameter, EditorRequired] public string LanguageCode { get; set; } = "af";
+    [Parameter, EditorRequired] public AdminNotificationKind Kind { get; set; }
+    [Parameter, EditorRequired] public Guid ItemId { get; set; }
+    [Parameter, EditorRequired] public string ItemTitle { get; set; } = "";
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    private bool _open;
+    private string T(string af, string en) => LanguageCode == "en" ? en : af;
+    private string Label => T("Stuur kennisgewing", "Send notification");
+
+    private async Task OpenAsync()
+    {
+        if (Disabled || _open) return;
+        _open = true;
+        try
+        {
+            var result = await AdminNotificationDialog.OpenAsync(DialogService, Label, AdminEmail, LanguageCode,
+                Kind, ItemId, ItemTitle, ImageUrl);
+            if (result is { Canceled: false, Data: bool scheduled })
+                Snackbar.Add(scheduled ? T("Kennisgewing geskeduleer.", "Notification scheduled.")
+                    : T("Kennisgewing in die tou.", "Notification queued."), Severity.Success);
+        }
+        finally { _open = false; }
+    }
+}

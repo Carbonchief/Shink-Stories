@@ -199,6 +199,9 @@ public sealed class MobilePushService(MobileApiClient api, SessionState session)
                         await Shell.Current.GoToAsync($"{nameof(StoryDetailPage)}?slug={Uri.EscapeDataString(target.Value)}&source={Uri.EscapeDataString(target.Source ?? "luister")}", animate: false);
                     }
                     break;
+                case MobileNotificationNavigationKind.Playlist when target.Value is { } slug:
+                    await LuisterPage.OpenPlaylistFromNotificationAsync(slug);
+                    break;
                 case MobileNotificationNavigationKind.Character:
                     await Shell.Current.GoToAsync("//Karakters", animate: false);
                     if (!string.IsNullOrWhiteSpace(target.Value) && Shell.Current.CurrentPage is KaraktersPage page)

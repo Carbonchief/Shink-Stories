@@ -105,6 +105,8 @@ public sealed class MobilePushTests
 
     [TestMethod]
     [DataRow("story_published", "/media/image?src=https%3A%2F%2Fmedia.prioritybit.co.za%2Fcover.jpg", "https://media.prioritybit.co.za/cover.jpg")]
+    [DataRow("story_published", "/branding/story.jpg", "https://www.schink.co.za/branding/story.jpg")]
+    [DataRow("playlist_featured", "/branding/series.jpg", "https://www.schink.co.za/branding/series.jpg")]
     [DataRow("character_unlock", "/branding/characters/roomie.png", "https://www.schink.co.za/branding/characters/roomie.png")]
     [DataRow("blog_published", "/branding/blog.jpg", null)]
     [DataRow("resource_document_published", "/branding/resource.jpg", null)]
@@ -125,6 +127,8 @@ public sealed class MobilePushTests
                 using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
                 var data = platform == "apns" ? payload.RootElement : payload.RootElement.GetProperty("message").GetProperty("data");
                 Assert.AreEqual(expectedUrl is not null, data.TryGetProperty("image_url", out var url));
+                Assert.AreEqual(kind, data.GetProperty("notification_type").GetString());
+                if (kind == "story_published") Assert.AreEqual("/luister/nuwe-storie", data.GetProperty("href").GetString());
                 if (expectedUrl is not null) Assert.AreEqual(expectedUrl, url.GetString());
                 if (platform == "apns")
                 {
@@ -139,6 +143,28 @@ public sealed class MobilePushTests
             var result = await sender.SendAsync(Delivery(platform) with { NotificationType = kind, ImagePath = imagePath }, TestContext.CancellationToken);
             Assert.AreEqual("sent", result.Result);
         }
+    }
+
+    [TestMethod]
+    [DataRow("apns")]
+    [DataRow("fcm")]
+    public async Task SendAsync_ProductNotificationsNeverContactPushProviders(string platform)
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = new Handler(_ => throw new AssertFailedException("Product notifications must stay in the inbox."));
+        var settings = new MobilePushOptions
+        {
+            Enabled = true, AppleTeamId = "TEAM", AppleKeyId = "KEY", ApplePrivateKey = "unused",
+            FirebaseProjectId = "schink-test", FirebaseServiceAccountJson = "unused"
+        };
+        var sender = new MobilePushSender(new ClientFactory(handler), Options.Create(settings), cache);
+        var delivery = Delivery(platform) with
+        {
+            NotificationType = "product_featured", Href = "/winkel/produk/boek", ImagePath = "/branding/product.jpg"
+        };
+        var result = await sender.SendAsync(delivery, TestContext.CancellationToken);
+        Assert.AreEqual("failed", result.Result);
+        Assert.AreEqual("inbox_only", result.Error);
     }
 
     [TestMethod]

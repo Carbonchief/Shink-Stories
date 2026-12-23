@@ -6,7 +6,8 @@ internal static class MobilePushArtwork
 
     public static Uri? Resolve(string? type, string? path)
     {
-        if (type is not ("story_published" or "character_unlock") || string.IsNullOrWhiteSpace(path)
+        if (type is not ("story_published" or "playlist_featured" or "character_unlock")
+            || string.IsNullOrWhiteSpace(path)
             || path.Length > 1024 || path.Contains('\\') || path.StartsWith("//", StringComparison.Ordinal)
             || !Uri.TryCreate(Website, path, out var uri) || !IsTrusted(uri))
             return null;

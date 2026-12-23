@@ -4,6 +4,7 @@ public enum MobileNotificationNavigationKind
 {
     None,
     Story,
+    Playlist,
     Character,
     ResourceWebsite
 }
@@ -21,6 +22,7 @@ public static class MobileNotificationNavigation
         return normalizedType switch
         {
             "story_published" => ResolveStory(href),
+            "playlist_featured" => ResolvePlaylist(href),
             "character_unlock" => ResolveCharacter(href),
             "resource_document_published" => ResolveResourceWebsite(href),
             "blog_published" => ResolveResourceWebsite(href),
@@ -54,6 +56,15 @@ public static class MobileNotificationNavigation
             MobileNotificationNavigationKind.Story,
             slug,
             source);
+    }
+
+    private static MobileNotificationNavigationTarget ResolvePlaylist(string? href)
+    {
+        var segments = ExtractPathAndQuery(href).Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments is ["luister", "speellys", var slug, "stories"] &&
+               slug.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            ? new MobileNotificationNavigationTarget(MobileNotificationNavigationKind.Playlist, slug)
+            : new MobileNotificationNavigationTarget(MobileNotificationNavigationKind.None);
     }
 
     private static MobileNotificationNavigationTarget ResolveCharacter(string? href)

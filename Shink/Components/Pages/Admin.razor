@@ -3765,6 +3765,10 @@
                 <AdminSettingsPanel AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" />
             </AdminTabPanel>
 
+            <AdminTabPanel Text='@T("Kennisgewings", "Notifications")'>
+                <AdminScheduledNotifications AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" />
+            </AdminTabPanel>
+
         </MudTabs>
         </div>
 
@@ -4827,6 +4831,13 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
+                        @if (storyEditor.Status == "published")
+                        {
+                            <AdminNotificationButton AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode"
+                                Kind="AdminNotificationKind.Story" ItemId="storyEditor.StoryId" ItemTitle="@storyEditor.Title"
+                                ImageUrl="@(thumbnailPreviewUrl ?? coverPreviewUrl)"
+                                Disabled="@(IsSavingStory || IsStoryEditorDirty())" />
+                        }
                         <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
@@ -5273,6 +5284,14 @@
                 </DialogContent>
                 <DialogActions>
                     <div class="admin-dialog-actions-row">
+                        @if (PlaylistEditor.PlaylistId is Guid notificationPlaylistId && notificationPlaylistId != Guid.Empty &&
+                             PlaylistEditor.IsEnabled && PlaylistEditor.SystemKey is not ("speellyste" or "my-stories" or "favourites"))
+                        {
+                            <AdminNotificationButton AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode"
+                                Kind="AdminNotificationKind.Playlist" ItemId="notificationPlaylistId" ItemTitle="@PlaylistEditor.Title"
+                                ImageUrl="@(playlistShowcasePreviewUrl ?? playlistLogoPreviewUrl ?? playlistBackdropPreviewUrl)"
+                                Disabled="@(IsSavingPlaylist || IsSavingPlaylistStories || IsPlaylistEditorDirty())" />
+                        }
                         <MudButton Class="admin-icon-btn admin-action-btn"
                                    Variant="Variant.Text"
                                    Color="Color.Default"
@@ -11365,7 +11384,8 @@
             return candidate;
         }
 
-        if (Uri.TryCreate(candidate, UriKind.Absolute, out var absoluteUri))
+        // Root-relative artwork is a site path even when Uri treats it as a file URI.
+        if (!candidate.StartsWith('/') && Uri.TryCreate(candidate, UriKind.Absolute, out var absoluteUri))
         {
             if (string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))

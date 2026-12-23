@@ -154,6 +154,13 @@
                         <div class="store-admin-editor-actions">
                             @if (!IsNewProduct)
                             {
+                                @if (Editor.IsEnabled)
+                                {
+                                    <AdminNotificationButton AdminEmail="@SignedInEmail" LanguageCode="@CurrentLanguageCode"
+                                        Kind="AdminNotificationKind.Product" ItemId="Editor.StoreProductId.GetValueOrDefault()"
+                                        ImageUrl="@ResolveEditorPreviewImageUrl(Editor)"
+                                        ItemTitle="@Editor.Name" Disabled="@(IsSaving || IsEditorDirty())" />
+                                }
                                 <button type="button"
                                         class="store-admin-btn store-admin-btn-danger admin-icon-only"
                                         disabled="@IsSaving"
@@ -177,7 +184,7 @@
 
                             <button type="button"
                                     class="store-admin-btn store-admin-btn-primary admin-icon-only"
-                                    disabled="@IsSaving"
+                                    disabled="@(IsSaving || IsTestingNotification)"
                                     @onclick="SaveProductAsync"
                                     aria-label='@T("Stoor produk", "Save product")'
                                     title='@T("Stoor produk", "Save product")'>
@@ -250,7 +257,7 @@
                         <label class="store-admin-field">
                             <span>@T("Aktief", "Enabled")</span>
                             <span class="store-admin-switch">
-                                <input type="checkbox" @bind="Editor.IsEnabled" />
+                                <input type="checkbox" @bind="Editor.IsEnabled" @bind:after="ResetNotificationIfDisabled" />
                                 <strong>@(Editor.IsEnabled ? T("Ja", "Yes") : T("Nee", "No"))</strong>
                             </span>
                         </label>
@@ -262,6 +269,25 @@
                                 <strong>@(Editor.WaivesDeliveryFee ? T("Geen R80 by Paystack", "No R80 sent to Paystack") : T("Standaard R80", "Standard R80"))</strong>
                             </span>
                         </label>
+
+                        @if (IsNewProduct)
+                        {
+                            <div class="store-admin-field store-admin-field-wide">
+                                <label class="store-admin-switch">
+                                    <input type="checkbox" @bind="Editor.NotifyOnCreate" disabled="@(!Editor.IsEnabled || IsSaving || IsTestingNotification)" />
+                                    <strong>@T("Stuur ’n boodskap na aktiewe intekenaars se inkassies", "Send a message to active subscribers’ inboxes")</strong>
+                                </label>
+                                @if (Editor.NotifyOnCreate)
+                                {
+                                    <span>@T("Stoor om die kennisgewing nou te stuur of skeduleer dit vir later.",
+                                        "Save to send now or schedule for later.")</span>
+                                    <AdminNotificationComposer Kind="AdminNotificationKind.Product" LanguageCode="@CurrentLanguageCode"
+                                        ItemId="null" ItemTitle="@Editor.Name" AdminEmail="@SignedInEmail" TestingChanged="testing => IsTestingNotification = testing"
+                                        ImageUrl="@ResolveEditorPreviewImageUrl(Editor)" Schedule="Editor.Schedule" Disabled="IsSaving"
+                                        @bind-Title="Editor.NotificationTitle" @bind-Message="Editor.NotificationMessage" />
+                                }
+                            </div>
+                        }
 
                         <label class="store-admin-field store-admin-field-wide">
                             <span>@T("Image pad", "Image path")</span>
@@ -408,6 +434,7 @@
 
     private bool IsLoading { get; set; } = true;
     private bool IsSaving { get; set; }
+    private bool IsTestingNotification { get; set; }
     private string ProductSearch { get; set; } = string.Empty;
     private string? SignedInEmail { get; set; }
     private string? ErrorMessage { get; set; }
@@ -610,9 +637,14 @@
         StatusMessage = null;
     }
 
+    private void ResetNotificationIfDisabled()
+    {
+        if (Editor is { IsEnabled: false }) Editor.NotifyOnCreate = false;
+    }
+
     private async Task SaveProductAsync()
     {
-        if (Editor is null || IsSaving)
+        if (Editor is null || IsSaving || IsTestingNotification)
         {
             return;
         }
@@ -622,6 +654,20 @@
             return;
         }
 
+        var notify = IsNewProduct && Editor.NotifyOnCreate;
+        var notificationTitle = notify ? Editor.NotificationTitle : null;
+        var notificationMessage = notify ? Editor.NotificationMessage : null;
+        if (notify && !AdminNotificationRequest.IsValidText(notificationTitle, notificationMessage))
+        {
+            ErrorMessage = T("Kontroleer die kennisgewing se titel en boodskap.", "Check the notification title and message.");
+            return;
+        }
+        DateTimeOffset? scheduledFor = null;
+        if (notify && !Editor.Schedule.TryGetScheduledFor(out scheduledFor))
+        {
+            ErrorMessage = T("Kies ’n datum en tyd in die toekoms.", "Choose a future date and time.");
+            return;
+        }
         ErrorMessage = null;
         StatusMessage = null;
         IsSaving = true;
@@ -660,7 +706,11 @@
                 SortOrder: IsNewProduct ? NextSortOrder : Editor.SortOrder,
                 IsEnabled: Editor.IsEnabled,
                 WaivesDeliveryFee: Editor.WaivesDeliveryFee,
-                CollectionSlug: Editor.CollectionSlug);
+                CollectionSlug: Editor.CollectionSlug,
+                NotifyOnCreate: notify,
+                NotificationScheduledFor: scheduledFor,
+                NotificationTitle: notificationTitle,
+                NotificationMessage: notificationMessage);
 
             var result = await AdminManagementService.SaveStoreProductAsync(SignedInEmail, request);
             if (!result.IsSuccess)
@@ -683,6 +733,9 @@
             var successMessage = IsNewProduct
                 ? T("Winkel produk is geskep.", "Shop product was created.")
                 : T("Winkel produk is gestoor.", "Shop product was saved.");
+            if (notify)
+                successMessage += scheduledFor.HasValue ? T(" Kennisgewing geskeduleer.", " Notification scheduled.")
+                    : T(" Kennisgewing in die tou.", " Notification queued.");
 
             await ReloadAsync();
             if (string.IsNullOrWhiteSpace(ErrorMessage))
@@ -804,6 +857,10 @@
             editor.SortOrder,
             editor.IsEnabled,
             editor.WaivesDeliveryFee,
+            editor.NotifyOnCreate,
+            NotificationTitle = editor.NotifyOnCreate ? editor.NotificationTitle : null,
+            NotificationMessage = editor.NotifyOnCreate ? editor.NotificationMessage : null,
+            Schedule = editor.NotifyOnCreate ? editor.Schedule : null,
             editor.CollectionSlug,
             editor.NewCollectionName,
             HasNewImage = editor.ImageFile is not null
@@ -963,7 +1020,7 @@
             return candidate;
         }
 
-        if (Uri.TryCreate(candidate, UriKind.Absolute, out var absoluteUri))
+        if (!candidate.StartsWith('/') && Uri.TryCreate(candidate, UriKind.Absolute, out var absoluteUri))
         {
             if (string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(absoluteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -1004,6 +1061,8 @@
             "Jy het nie admin toegang nie." => "You do not have admin access.",
             "Kies asseblief 'n geldige winkel produk." => "Please select a valid shop product.",
             "Winkel produk slug is ongeldig." => "Shop product slug is invalid.",
+            "Kies ’n aktiewe nuwe produk en ’n geldige kennisgewingstyd." => "Choose an enabled new product and a valid notification time.",
+            "Kontroleer die kennisgewing se titel en boodskap." => "Check the notification title and message.",
             "Winkel produk naam is verpligtend." => "Shop product name is required.",
             "Kies 'n geldige produkversameling." => "Choose a valid product collection.",
             "Winkel produk image is verpligtend." => "Shop product image is required.",
@@ -1050,6 +1109,15 @@
         public int SortOrder { get; set; } = 100;
         public bool IsEnabled { get; set; } = true;
         public bool WaivesDeliveryFee { get; set; }
+        public bool NotifyOnCreate { get; set; }
+        private string? _notificationTitle;
+        public string NotificationTitle
+        {
+            get => _notificationTitle ?? Name.Trim();
+            set => _notificationTitle = value;
+        }
+        public string NotificationMessage { get; set; } = AdminNotificationRequest.NewProductMessage;
+        public AdminNotificationSchedule Schedule { get; } = new();
         public string NewCollectionName { get; set; } = string.Empty;
         public string CollectionSlug { get; set; } = string.Empty;
         public IBrowserFile? ImageFile { get; set; }

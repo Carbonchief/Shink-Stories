@@ -973,6 +973,10 @@ function buildNotificationTypeMeta(notificationType) {
             badgeClass: "is-character",
             icon: "fa-user-astronaut"
         };
+    case "playlist_featured":
+        return { label: "Speellys", badgeClass: "is-story", icon: "fa-list" };
+    case "product_featured":
+        return { label: "Winkel", badgeClass: "is-general", icon: "fa-bag-shopping" };
     case "story_published":
         return {
             label: "Nuwe storie",

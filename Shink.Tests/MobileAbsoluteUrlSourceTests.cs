@@ -1710,6 +1710,9 @@ public class MobileAbsoluteUrlSourceTests
         Assert.IsTrue(iconBytes.Length > 100_000);
         Assert.AreEqual(expectedIconSha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(iconBytes)));
         CollectionAssert.AreEqual(iconBytes, playStoreIconBytes);
+        var composer = File.ReadAllText(GetRepoPath("Shink", "Components", "Pages", "AdminNotificationComposer.razor"));
+        StringAssert.Contains(composer, "src=\"/branding/schink_appicon.png\"");
+        CollectionAssert.AreEqual(iconBytes, File.ReadAllBytes(GetRepoPath("Shink", "wwwroot", "branding", "schink_appicon.png")));
         Assert.AreEqual(expectedRoundIconSha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(roundIconBytes)));
         StringAssert.Contains(macPlayBuild, "$ICON_VERIFY_SCRIPT\" source");
         StringAssert.Contains(macPlayBuild, "$ICON_VERIFY_SCRIPT\" android-aab");

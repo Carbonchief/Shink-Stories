@@ -3969,7 +3969,22 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
         }
     }
 
-    private Task OpenPlaylistAsync(MobilePlaylist selectedPlaylist) =>
+    internal static async Task OpenPlaylistFromNotificationAsync(string slug)
+    {
+        await Shell.Current.GoToAsync("//Luister", animate: false);
+        if (Shell.Current.CurrentPage is not LuisterPage page) return;
+        var session = page._sessionState.Current;
+        var token = page._pageActivityCancellation?.Token ?? default;
+        var response = await page._apiClient.GetLuisterAsync(token);
+        if (token.IsCancellationRequested || Shell.Current.CurrentPage != page ||
+            !MobileStoryAccessRefresh.HasSameAccess(session, page._sessionState.Current)) return;
+        if (response is not null && MobileStoryAccessRefresh.FindPlaylist(response, slug) is { PersonalPlaylistId: null } playlist)
+            await page.OpenPlaylistAsync(playlist, fromNotification: true);
+        else
+            await page.DisplayAlertAsync("Speellys", "Hierdie speellys is tans nie beskikbaar nie.", "Reg so");
+    }
+
+    private Task OpenPlaylistAsync(MobilePlaylist selectedPlaylist, bool fromNotification = false) =>
         _navigationGate.RunAsync(async () =>
         {
             if (selectedPlaylist.PersonalPlaylistId is { } id)
@@ -3982,7 +3997,7 @@ public sealed class LuisterPage : ContentPage, IQueryAttributable
             }
 
             // A filtered carousel can contain only the stories that matched the search.
-            var playlist = EnumerateLuisterPlaylists().FirstOrDefault(candidate =>
+            var playlist = fromNotification ? selectedPlaylist : EnumerateLuisterPlaylists().FirstOrDefault(candidate =>
                 string.Equals(candidate.Slug, selectedPlaylist.Slug, StringComparison.OrdinalIgnoreCase)) ?? selectedPlaylist;
             var firstStory = playlist.Stories.FirstOrDefault(story => !story.IsLocked)
                 ?? playlist.Stories.FirstOrDefault();

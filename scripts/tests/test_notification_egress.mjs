@@ -44,6 +44,21 @@ function harness() {
 const page = id => ({ unreadCount: 0, hasMore: true, hasHistory: true,
   notifications: [{ id, createdAt: '2026-10-23T00:00:00Z', isRead: true }] });
 
+test('manual notifications retain web destinations and use the existing story badge', () => {
+  const { context } = harness();
+  for (const name of ['normalizeNotificationType', 'buildNotificationTypeMeta', 'normalizeNotificationHref']) {
+    vm.runInContext(extract(name), context);
+  }
+  for (const [type, label, href] of [
+    ['story_published', 'Nuwe storie', '/luister/storie'],
+    ['playlist_featured', 'Speellys', '/luister/speellys/reeks/stories'],
+    ['product_featured', 'Winkel', '/winkel/produk/boek']
+  ]) {
+    assert.equal(context.buildNotificationTypeMeta(type).label, label);
+    assert.equal(context.normalizeNotificationHref({ type, href }), href);
+  }
+});
+
 test('closed panel requests only badge data and keeps messages unloaded', async () => {
   const h = harness();
   const read = h.context.refreshNotificationCenter(h.root);

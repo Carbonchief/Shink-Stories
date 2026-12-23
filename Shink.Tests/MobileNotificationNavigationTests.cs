@@ -6,6 +6,23 @@ namespace Shink.Tests;
 public sealed class MobileNotificationNavigationTests
 {
     [TestMethod]
+    public void ManualNotifications_OpenPublishedContentAndKeepShopInformational()
+    {
+        var story = MobileNotificationNavigation.Resolve("story_published", "/luister/weer");
+        var playlist = MobileNotificationNavigation.Resolve("playlist_featured", "/luister/speellys/reeks-1/stories");
+        var product = MobileNotificationNavigation.Resolve("product_featured", "/winkel/produk/boek");
+
+        Assert.AreEqual(MobileNotificationNavigationKind.Story, story.Kind);
+        Assert.AreEqual("weer", story.Value);
+        Assert.AreEqual(MobileNotificationNavigationKind.Playlist, playlist.Kind);
+        Assert.AreEqual("reeks-1", playlist.Value);
+        Assert.AreEqual(MobileNotificationNavigationKind.None, product.Kind);
+        Assert.IsNull(product.Value);
+        Assert.AreEqual(MobileNotificationNavigationKind.None,
+            MobileNotificationNavigation.Resolve("playlist_featured", "/luister/speellys/../stories").Kind);
+    }
+
+    [TestMethod]
     public void StoryPublished_OpensStoryInsideApp()
     {
         var target = MobileNotificationNavigation.Resolve(
