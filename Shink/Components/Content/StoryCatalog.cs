@@ -29,7 +29,8 @@ public sealed record StoryItem(
     string StoryType = "story",
     string? VideoBucket = null,
     string? VideoObjectKey = null,
-    string? VideoContentType = null)
+    string? VideoContentType = null,
+    StoryExtraLinks? Extras = null)
 {
     public const string PlaceholderImagePath = "/branding/schink-placeholder.png";
 

@@ -267,6 +267,11 @@ else
                 <p class="story-summary-lead">@CurrentStory.Description</p>
             }
 
+            @if (RendererInfo.IsInteractive && CurrentStory.Extras is { } extras && !string.IsNullOrWhiteSpace(SignedInEmail))
+            {
+                <StoryExtras @key="(CurrentStory.Slug, SignedInEmail, extras)" Links="extras" Email="@SignedInEmail" />
+            }
+
             @if (!string.IsNullOrWhiteSpace(GetStorySynopsis(CurrentStory)))
             {
                 <div class="story-summary-block">

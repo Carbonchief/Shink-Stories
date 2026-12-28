@@ -216,6 +216,9 @@ public sealed class SupabaseEgressFollowupTests
         Assert.IsNotNull(detail);
         Assert.AreEqual("Full lesson", detail.Lessons!.Single());
         Assert.AreEqual("Full question", detail.ConversationQuestions!.Single());
+        Assert.IsNull(list.Single().Extras);
+        Assert.AreEqual(Guid.Parse("11111111-1111-1111-1111-111111111111"), detail.Extras!.DocumentIds.Single());
+        Assert.AreEqual(Guid.Parse("22222222-2222-2222-2222-222222222222"), detail.Extras.ProductIds.Single());
         Assert.AreEqual(1, detail.TestQuestions!.Count);
         Assert.AreEqual(1, origin.Count("stories"));
         await service.FindLuisterBySlugAsync("story");
@@ -299,7 +302,8 @@ public sealed class SupabaseEgressFollowupTests
         return Json("""
             [{"story_id":"{{Story}}","slug":"story","title":"Full story","status":"published","access_level":"subscriber",
             "audio_object_key":"protected/story.mp3","duration_seconds":240,"metadata":{"story_details":{"lessons":["Full lesson"],
-            "conversation_questions":["Full question"]}},"test_questions":[{"question":"Question","option_a":"A","option_b":"B","correct_option":"A"}]}]
+            "resource_document_ids":[null,"bad","11111111-1111-1111-1111-111111111111"],
+            "store_product_ids":["22222222-2222-2222-2222-222222222222"],"conversation_questions":["Full question"]}},"test_questions":[{"question":"Question","option_a":"A","option_b":"B","correct_option":"A"}]}]
             """.Replace("{{Story}}", Story).Replace("{{versions.Revision}}", versions.Revision?.ToString() ?? ""));
     });
 

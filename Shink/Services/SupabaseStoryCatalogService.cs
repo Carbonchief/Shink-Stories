@@ -962,6 +962,7 @@ public sealed class SupabaseStoryCatalogService(
             ValueTags: storyDetails.Values,
             ConversationQuestions: storyDetails.ConversationQuestions,
             Characters: storyDetails.Characters,
+            Extras: storyDetails.Extras,
             YouTubeUrl: string.IsNullOrWhiteSpace(row.YouTubeUrl) ? null : row.YouTubeUrl.Trim(),
             TestQuestions: ReadStoryTestQuestions(row.TestQuestions),
             DurationSeconds: row.DurationSeconds,
@@ -1032,7 +1033,8 @@ public sealed class SupabaseStoryCatalogService(
             Lessons: ReadMetadataStringArray(storyDetailsNode, "lessons"),
             Values: values,
             ConversationQuestions: ReadMetadataStringArray(storyDetailsNode, "conversation_questions"),
-            Characters: ReadMetadataStringArray(storyDetailsNode, "characters"));
+            Characters: ReadMetadataStringArray(storyDetailsNode, "characters"),
+            Extras: StoryExtraLinks.Read(storyDetailsNode));
     }
 
     private static string? ReadMetadataString(JsonElement node, string propertyName)
@@ -1714,7 +1716,8 @@ public sealed class SupabaseStoryCatalogService(
         IReadOnlyList<string> Lessons,
         IReadOnlyList<string> Values,
         IReadOnlyList<string> ConversationQuestions,
-        IReadOnlyList<string> Characters)
+        IReadOnlyList<string> Characters,
+        StoryExtraLinks? Extras = null)
     {
         public static StoryDetails Empty { get; } = new(
             Synopsis: null,

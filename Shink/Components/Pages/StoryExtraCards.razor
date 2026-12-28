@@ -1,0 +1,42 @@
+@if (Documents.Count > 0 || Products.Count > 0)
+{
+    <section aria-label="Ekstras">
+        <h2>Ekstras</h2>
+        <div class="extras-grid">
+            @foreach (var document in Documents)
+            {
+                <a class="extra download" @key="document.ResourceDocumentId"
+                   href="@(Preview ? null : document.Url)" download="@(Preview ? null : document.FileName)"
+                   target="_blank" rel="noopener noreferrer" data-enhance-nav="false">
+                    <StoryExtraArt Source="@document.PreviewUrl" />
+                    <span class="copy">
+                        <small>PDF@(document.SizeBytes > 0 ? $" · {document.FormatFileSize()}" : "")</small>
+                        <strong>@document.Title</strong>
+                        <span class="action"><i class="fa-solid fa-download" aria-hidden="true"></i> Laai af</span>
+                    </span>
+                </a>
+            }
+            @foreach (var product in Products)
+            {
+                <a class="extra product" @key="product.Slug"
+                   href="@(Preview ? null : $"/winkel/produk/{Uri.EscapeDataString(product.Slug)}")"
+                   target="_blank" rel="noopener noreferrer">
+                    <StoryExtraArt Source="@product.ImagePath" Product="true" />
+                    <span class="copy">
+                        <small>@StoreCheckoutRules.FormatZar(product.UnitPriceZar)</small>
+                        <strong>@product.Name</strong>
+                        <span class="action"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Bekyk in Winkel
+                            @if (!Preview) { <span class="sr-only">(nuwe oortjie)</span> }
+                        </span>
+                    </span>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ResourceDocumentItem> Documents { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<StoreProduct> Products { get; set; } = [];
+    [Parameter] public bool Preview { get; set; }
+}

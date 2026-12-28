@@ -1,0 +1,17 @@
+<span class="art @(Product ? "product" : "document")" aria-hidden="true">
+    @if (!string.IsNullOrWhiteSpace(Source) && Source != failedSource)
+    {
+        var source = Source;
+        <img @key="source" src="@source" alt="" loading="lazy" @onerror="() => failedSource = source" />
+    }
+    else
+    {
+        <i class="fa-solid @(Product ? "fa-bag-shopping" : "fa-file-pdf")"></i>
+    }
+</span>
+
+@code {
+    [Parameter] public string? Source { get; set; }
+    [Parameter] public bool Product { get; set; }
+    private string? failedSource;
+}

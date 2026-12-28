@@ -636,7 +636,8 @@ public sealed record AdminStorySummaryDetails(
     IReadOnlyList<string> Lessons,
     IReadOnlyList<string> Values,
     IReadOnlyList<string> ConversationQuestions,
-    IReadOnlyList<string> Characters)
+    IReadOnlyList<string> Characters,
+    StoryExtraLinks? Extras = null)
 {
     public static AdminStorySummaryDetails Empty { get; } = new(
         Synopsis: null,

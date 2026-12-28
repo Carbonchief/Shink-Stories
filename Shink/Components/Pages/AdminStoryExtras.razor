@@ -1,0 +1,192 @@
+<section class="story-extras-editor @(InStoryTab ? "in-tab" : null)">
+    <header>
+        @if (InStoryTab)
+        {
+            <h3>@StoryTitle</h3>
+        }
+        else
+        {
+            <div>
+                <h3>@T("Storie-ekstras", "Story extras")</h3>
+                <p>@T("Kies dokumente en Winkelprodukte. Die skakels word saam met die storie gestoor.",
+                      "Choose downloads and Winkel products. Links are saved with the story.")</p>
+            </div>
+        }
+        <span class="count" role="status">
+            <i class="fa-solid fa-link" aria-hidden="true"></i>
+            @LinkedCount @T("gekoppel", "linked")
+        </span>
+    </header>
+    @if (loading)
+    {
+        <p class="message" role="status">@T("Laai items…", "Loading items…")</p>
+    }
+    else if (failed)
+    {
+        <div class="message" role="alert">
+            <p>@T("Kon nie die items laai nie. Jou skakels bly behoue.", "Couldn’t load items. Your links are preserved.")</p>
+            <button type="button" @onclick="LoadAsync">@T("Probeer weer", "Try again")</button>
+        </div>
+    }
+    else
+    {
+        var (results, suggested) = Matches();
+        var categories = Categories();
+        var linkedDocs = Links.DocumentIds.Select(id => documents.GetValueOrDefault(id)).OfType<ResourceDocumentItem>().ToArray();
+        var linkedProducts = Links.ProductIds.Select(id => products.GetValueOrDefault(id)).OfType<StoreProduct>().ToArray();
+        var missing = LinkedCount - linkedDocs.Length - linkedProducts.Length;
+        <div class="workspace">
+            <section class="picker">
+                <div class="heading">
+                    <label for="@searchId">@T("Soek ekstras", "Find extras")</label>
+                    <small role="status">@results.Length @T(results.Length == 1 ? "resultaat" : "resultate", results.Length == 1 ? "result" : "results")</small>
+                </div>
+                <div class="search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input id="@searchId" @ref="searchInput" type="search" autocomplete="off"
+                           @bind="query" @bind:event="oninput" @bind:after="() => limit = PageSize"
+                           placeholder='@T("Naam, lêer of kategorie", "Name, file or category")' />
+                    @if (query.Length > 0)
+                    {
+                        <button type="button" aria-label='@T("Maak soektog skoon", "Clear search")' @onclick="ClearSearchAsync">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    }
+                </div>
+                <div class="filters" role="group" aria-label='@T("Filtreer ekstras", "Filter extras")'>
+                    @foreach (var value in Filters)
+                    {
+                        <button type="button" aria-pressed="@(filter == value ? "true" : "false")"
+                                @onclick="() => SetFilter(value)">@FilterLabel(value)</button>
+                    }
+                </div>
+                @if (categories.Length > 1)
+                {
+                    <label class="category">
+                        @T("Kategorie", "Category")
+                        <select @bind="category" @bind:after="() => limit = PageSize">
+                            <option value="">@T("Alle kategorieë", "All categories")</option>
+                            @foreach (var name in categories)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <div class="items" @key="(filter, query, category)" role="group" aria-label='@T("Kies ekstras", "Select extras")'>
+                    @if (results.Length == 0)
+                    {
+                        <div class="message">
+                            @if (query.Length != 0)
+                            {
+                                <p>@T("Geen resultate vir dié soektog nie.", "No matches for this search.")</p>
+                                <button type="button" @onclick="ResetAsync">@T("Herstel filters", "Reset filters")</button>
+                            }
+                            else if (filter != Filter.All)
+                            {
+                                <p>@(filter == Filter.Linked ? T("Nog niks gekoppel nie.", "Nothing linked yet.") : T("Geen items in dié groep nie.", "No items in this category."))</p>
+                                <button type="button" @onclick="() => SetFilter(Filter.All)">@T("Wys alles", "Show all items")</button>
+                            }
+                            else
+                            {
+                                <p>@T("Aktiveer eers ’n dokument of Winkelproduk in Admin.", "Enable a download or Winkel product in Admin first.")</p>
+                            }
+                        </div>
+                    }
+                    @for (var index = 0; index < Math.Min(limit, results.Length); index++)
+                    {
+                        var item = results[index];
+                        var selected = IsLinked(item);
+                        @if (suggested > 0 && index == 0)
+                        {
+                            <h5 class="group-title suggested">
+                                <i class="fa-solid fa-star" aria-hidden="true"></i>
+                                @T("Voorgestel vir dié storie", "Suggested for this story")
+                            </h5>
+                        }
+                        @if (suggested > 0 && index == suggested)
+                        {
+                            <h5 class="group-title">@T("Ander ekstras", "More extras")</h5>
+                        }
+                        <label @key="(item.Product, item.Id)" class="choice @(selected ? "selected" : null)">
+                            <StoryExtraArt Source="@item.Image" Product="@item.Product" />
+                            <span class="name">
+                                @item.Name
+                                <small>
+                                    @if (item.Restricted)
+                                    {
+                                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                                        @T("Plan vereis · ", "Plan required · ")
+                                    }
+                                    @if (item.Missing)
+                                    {
+                                        @T("Ontkoppel · ", "Unlink · ")
+                                    }
+                                    else
+                                    {
+                                        @(item.Product ? $"{item.Category} · " : "PDF · ")
+                                    }
+                                    @item.Detail
+                                </small>
+                            </span>
+                            <input type="checkbox" checked="@selected" disabled="@Disabled" @onchange="() => ToggleAsync(item)" />
+                            <span class="check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                        </label>
+                    }
+                    @if (results.Length > limit)
+                    {
+                        <button type="button" @onclick="() => limit += PageSize">@T("Wys meer", "Show more")</button>
+                    }
+                </div>
+            </section>
+            <section class="preview">
+                <div class="heading">
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                    <h4>@T("Luisteraarvoorskou", "Listener preview")</h4>
+                    @if (previousLinks is not null)
+                    {
+                        <button type="button" class="undo" @onclick="UndoAsync" disabled="@Disabled"
+                                title='@T("Ontdoen laaste verandering", "Undo last link change")'>
+                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>@T("Ontdoen", "Undo")
+                        </button>
+                    }
+                </div>
+                <div class="frame">
+                    @if (!InStoryTab && !string.IsNullOrWhiteSpace(StoryTitle))
+                    {
+                        <div class="story">
+                            @if (!string.IsNullOrWhiteSpace(StoryImage))
+                            {
+                                <img src="@StoryImage" alt="" onerror="this.hidden=true" />
+                            }
+                            <strong>@StoryTitle</strong>
+                        </div>
+                    }
+                    @if (linkedDocs.Length + linkedProducts.Length > 0)
+                    {
+                        <StoryExtraCards Documents="@linkedDocs" Products="@linkedProducts" Preview="true" />
+                    }
+                    else
+                    {
+                        <div class="message empty">
+                            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                            <strong>@T("Geen sigbare ekstras nie", "No visible extras")</strong>
+                            <p>@T("Kies ’n item om dit hier te sien. Die afdeling bly andersins versteek.",
+                                "Select an item to preview it here. The section stays hidden until then.")</p>
+                        </div>
+                    }
+                </div>
+                @if (missing > 0)
+                {
+                    <p class="warning">@T("Party skakels is nie meer beskikbaar nie. Gebruik Gekoppel om hulle te verwyder.",
+                        "Some links are unavailable. Use Linked to remove them.")</p>
+                }
+                @if (linkedDocs.Any(doc => !string.IsNullOrWhiteSpace(doc.RequiredTierCode)))
+                {
+                    <p class="notice"><i class="fa-solid fa-lock" aria-hidden="true"></i>
+                        @T("Luisteraars sien net dokumente wat hul plan insluit.", "Listeners only see downloads included in their plan.")</p>
+                }
+            </section>
+        </div>
+    }
+</section>

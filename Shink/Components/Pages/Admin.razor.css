@@ -2016,6 +2016,31 @@
     border-color: var(--admin-border-strong);
 }
 
+.admin-table-actions .story-extras-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    background: var(--admin-grid-header);
+    border-color: var(--admin-border-strong);
+    color: var(--admin-text);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.story-extras-shortcut span {
+    min-width: 1.5rem;
+    border-radius: 1rem;
+    padding: 2px 6px;
+    font-variant-numeric: tabular-nums;
+    background: #203e40;
+    color: #8ae2cf;
+}
+
+.admin-table-actions .story-extras-shortcut:is(:hover, :focus-visible) {
+    border-color: currentColor;
+}
+
 .admin-table-actions .admin-danger-icon-btn {
     margin-inline-start: 0.5rem;
     background: #482730;
@@ -3527,4 +3552,15 @@ details[open] > .admin-collapsible-summary i {
     .signup-report-switch {
         grid-template-columns: 1fr;
     }
+}
+
+@media (max-width: 600px) {
+    .admin-page ::deep .mud-sm-table .mud-table-cell:has(.story-actions)::before {
+        flex-basis: auto;
+        padding-right: 4px;
+    }
+    .admin-table-actions.story-actions { gap: 4px; justify-content: flex-end; }
+    .story-actions .story-extras-shortcut { padding-inline: 6px; gap: 4px; }
+    .story-actions .story-extras-shortcut i { display: none; }
+    .story-actions .admin-danger-icon-btn { margin-inline-start: 0; }
 }

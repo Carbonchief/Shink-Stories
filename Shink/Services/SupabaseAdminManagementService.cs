@@ -6962,7 +6962,8 @@ public sealed partial class SupabaseAdminManagementService(
             Lessons: ReadMetadataStringArray(storyDetails, "lessons"),
             Values: values,
             ConversationQuestions: ReadMetadataStringArray(storyDetails, "conversation_questions"),
-            Characters: ReadMetadataStringArray(storyDetails, "characters"));
+            Characters: ReadMetadataStringArray(storyDetails, "characters"),
+            Extras: StoryExtraLinks.Read(storyDetails));
     }
 
     private static string NormalizeStoryType(string? value, bool allowDefault = true) =>
@@ -7012,6 +7013,7 @@ public sealed partial class SupabaseAdminManagementService(
         AddStoryDetailsArray(payload, "values", details.Values, 120);
         AddStoryDetailsArray(payload, "conversation_questions", details.ConversationQuestions, 300);
         AddStoryDetailsArray(payload, "characters", details.Characters, 120);
+        details.Extras?.WriteTo(payload);
         return payload;
     }
 

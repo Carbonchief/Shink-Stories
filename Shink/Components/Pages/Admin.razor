@@ -1114,12 +1114,21 @@
                 <RowTemplate>
                     @{
                         var storyOpenPath = BuildAdminStoryOpenPath(context);
+                        var extraCount = context.SummaryDetails?.Extras is { } links
+                            ? links.DocumentIds.Count + links.ProductIds.Count : 0;
                     }
                     <MudTd DataLabel='@T("Titel", "Title")'>@HighlightSearchMatch(context.Title, StorySearch)</MudTd>
                     <MudTd DataLabel='@T("Status", "Status")'>@context.Status</MudTd>
                     <MudTd DataLabel='@T("Toegang", "Access")'>@context.AccessLevel</MudTd>
                     <MudTd Class="admin-col-center" DataLabel='@T("Aksies", "Actions")'>
-                        <div class="admin-table-actions">
+                        <div class="admin-table-actions story-actions">
+                            <button type="button" class="story-extras-shortcut"
+                                    @onclick="() => OpenStoryEditorAsync(context.StoryId, StoryExtrasTabIndex)"
+                                    @onclick:stopPropagation="true"
+                                    aria-label='@T($"Ekstras vir {context.Title}, {extraCount} gekoppel", $"Extras for {context.Title}, {extraCount} linked")'>
+                                <i class="fa-solid fa-link" aria-hidden="true"></i>
+                                @T("Ekstras", "Extras") <span>@extraCount</span>
+                            </button>
                             @if (!string.IsNullOrWhiteSpace(storyOpenPath))
                             {
                                 <a class="admin-icon-btn"
@@ -4242,6 +4251,10 @@
                                     </div>
                                 </div>
                             </section>
+                            <div class="admin-span-2">
+                                <AdminStoryExtras @bind-Links="newStoryEditor.Extras" StoryTitle="@newStoryEditor.Title"
+                                                  LanguageCode="@CurrentLanguageCode" Disabled="@IsCreatingStory" />
+                            </div>
                             <section class="admin-story-test-editor admin-span-2">
                                 <div class="admin-story-test-head">
                                     <div>
@@ -4432,7 +4445,8 @@
                     <MudText Typo="Typo.h6">@T("Wysig storie", "Edit story")</MudText>
                 </TitleContent>
                 <DialogContent>
-                    <MudTabs MinimumTabWidth="max-content" Class="admin-detail-tabs admin-story-editor-tabs" Rounded="true">
+                    <MudTabs MinimumTabWidth="max-content" Class="admin-detail-tabs admin-story-editor-tabs" Rounded="true"
+                             @bind-ActivePanelIndex="storyEditorTabIndex">
                         <MudTabPanel Text='@T("Storie", "Story")'>
                     <div class="admin-form-grid">
                         <MudTextField T="string"
@@ -4752,6 +4766,11 @@
                                     </div>
                                 </div>
                             </section>
+                        </MudTabPanel>
+                        <MudTabPanel Text='@T("Ekstras", "Extras")'>
+                            <AdminStoryExtras InStoryTab="true" @key="storyEditor.StoryId" @bind-Links="storyEditor.Extras"
+                                              StoryTitle="@storyEditor.Title" StoryImage="@carouselPreviewUrl"
+                                              LanguageCode="@CurrentLanguageCode" Disabled="@IsSavingStory" />
                         </MudTabPanel>
                         <MudTabPanel Text='@T("Toets", "Test")'>
                             <section class="admin-story-test-editor admin-story-test-tab">
@@ -7006,18 +7025,20 @@
         return;
     }
 
-    private async Task OnStoryRowClick(TableRowClickEventArgs<AdminStoryRecord> args)
-    {
-        if (args.Item is not null)
-        {
-            BeginEditModalOpen();
-            await InvokeAsync(StateHasChanged);
-            SelectStory(args.Item.StoryId);
-            IsStoryDialogOpen = StoryEditor is not null;
-            CompleteEditModalOpenRequest(IsStoryDialogOpen);
-        }
+    private const int StoryExtrasTabIndex = 2;
+    private int storyEditorTabIndex;
 
-        return;
+    private Task OnStoryRowClick(TableRowClickEventArgs<AdminStoryRecord> args) =>
+        args.Item is null ? Task.CompletedTask : OpenStoryEditorAsync(args.Item.StoryId, 0);
+
+    private async Task OpenStoryEditorAsync(Guid storyId, int tabIndex)
+    {
+        BeginEditModalOpen();
+        await InvokeAsync(StateHasChanged);
+        SelectStory(storyId);
+        storyEditorTabIndex = tabIndex;
+        IsStoryDialogOpen = StoryEditor?.StoryId == storyId;
+        CompleteEditModalOpenRequest(IsStoryDialogOpen);
     }
 
     private async Task OnPlaylistRowClick(TableRowClickEventArgs<AdminPlaylistRecord> args)
@@ -9618,7 +9639,8 @@
             Lessons: SplitAdminMultilineList(editor.LessonsText),
             Values: SplitAdminMultilineList(editor.ValuesText),
             ConversationQuestions: SplitAdminMultilineList(editor.ConversationQuestionsText),
-            Characters: SplitAdminMultilineList(editor.CharactersText));
+            Characters: SplitAdminMultilineList(editor.CharactersText),
+            Extras: editor.Extras);
 
     private static AdminStorySummaryDetails BuildStorySummaryDetails(NewStoryDraft editor) =>
         new(
@@ -9626,7 +9648,8 @@
             Lessons: SplitAdminMultilineList(editor.LessonsText),
             Values: SplitAdminMultilineList(editor.ValuesText),
             ConversationQuestions: SplitAdminMultilineList(editor.ConversationQuestionsText),
-            Characters: SplitAdminMultilineList(editor.CharactersText));
+            Characters: SplitAdminMultilineList(editor.CharactersText),
+            Extras: editor.Extras);
 
     private static IReadOnlyList<string> SplitAdminMultilineList(string? value)
     {
@@ -11634,6 +11657,7 @@
             ValuesText = NormalizeDirtyText(editor.ValuesText),
             ConversationQuestionsText = NormalizeDirtyText(editor.ConversationQuestionsText),
             CharactersText = NormalizeDirtyText(editor.CharactersText),
+            editor.Extras,
             YouTubeUrl = NormalizeDirtyText(editor.YouTubeUrl),
             TestQuestions = BuildAdminStoryTestQuestions(editor.TestQuestions),
             CoverImagePath = NormalizeDirtyText(editor.CoverImagePath),
@@ -11674,6 +11698,7 @@
             ValuesText = NormalizeDirtyText(editor.ValuesText),
             ConversationQuestionsText = NormalizeDirtyText(editor.ConversationQuestionsText),
             CharactersText = NormalizeDirtyText(editor.CharactersText),
+            editor.Extras,
             YouTubeUrl = NormalizeDirtyText(editor.YouTubeUrl),
             TestQuestions = BuildAdminStoryTestQuestions(editor.TestQuestions),
             AccessLevel = NormalizeDirtyText(editor.AccessLevel),
@@ -12242,6 +12267,7 @@
         public string? ValuesText { get; set; }
         public string? ConversationQuestionsText { get; set; }
         public string? CharactersText { get; set; }
+        public StoryExtraLinks Extras { get; set; } = StoryExtraLinks.Empty;
         public string? YouTubeUrl { get; set; }
         public List<EditableStoryTestQuestion> TestQuestions { get; set; } = [];
         public string? CoverImagePath { get; set; }
@@ -12283,6 +12309,7 @@
             ValuesText = JoinAdminMultilineList(story.SummaryDetails?.Values),
             ConversationQuestionsText = JoinAdminMultilineList(story.SummaryDetails?.ConversationQuestions),
             CharactersText = JoinAdminMultilineList(story.SummaryDetails?.Characters),
+            Extras = story.SummaryDetails?.Extras ?? StoryExtraLinks.Empty,
             YouTubeUrl = story.YouTubeUrl,
             TestQuestions = story.TestQuestions.Select(EditableStoryTestQuestion.From).ToList(),
             CoverImagePath = story.CoverImagePath,
@@ -12313,6 +12340,7 @@
         public string? ValuesText { get; set; }
         public string? ConversationQuestionsText { get; set; }
         public string? CharactersText { get; set; }
+        public StoryExtraLinks Extras { get; set; } = StoryExtraLinks.Empty;
         public string? YouTubeUrl { get; set; }
         public List<EditableStoryTestQuestion> TestQuestions { get; set; } = [];
         public string AccessLevel { get; set; } = "subscriber";

@@ -127,7 +127,7 @@
                 <div class="resources-grid">
                     @foreach (var document in ActiveResourceType.Documents)
                     {
-                        var canAccessDocument = UserCanAccessDocument(document);
+                        var canAccessDocument = document.IsAvailableFor(ActiveTierCodes);
                         <article class="resources-card @(canAccessDocument ? "is-unlocked" : "is-locked")">
                             <div class="resources-card-preview" aria-hidden="true">
                                 @if (canAccessDocument && !string.IsNullOrWhiteSpace(document.PreviewUrl))
@@ -283,26 +283,9 @@
 
     private static string BuildDocumentMeta(ResourceDocumentItem document)
     {
-        var size = FormatFileSize(document.SizeBytes);
+        var size = document.FormatFileSize();
         var date = document.LastModified.ToLocalTime().ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("af-ZA"));
         return $"{size}\n{date}";
-    }
-
-    private static string FormatFileSize(long sizeBytes)
-    {
-        var units = new[] { "B", "KB", "MB", "GB" };
-        var size = Convert.ToDouble(sizeBytes);
-        var unitIndex = 0;
-
-        while (size >= 1024 && unitIndex < units.Length - 1)
-        {
-            size /= 1024;
-            unitIndex++;
-        }
-
-        return unitIndex == 0
-            ? $"{sizeBytes} {units[unitIndex]}"
-            : $"{size:0.#} {units[unitIndex]}";
     }
 
     private string BuildTabHref(string slug) =>
@@ -312,22 +295,6 @@
         string.IsNullOrWhiteSpace(TypeSlug)
             ? "/resources"
             : QueryHelpers.AddQueryString("/resources", "tipe", TypeSlug.Trim());
-
-    private bool UserCanAccessDocument(ResourceDocumentItem document)
-    {
-        var normalizedRequiredTierCode = NormalizeDocumentTierCode(document.RequiredTierCode);
-        if (string.IsNullOrWhiteSpace(normalizedRequiredTierCode))
-        {
-            return true;
-        }
-
-        if (string.Equals(normalizedRequiredTierCode, StoryAccessPolicy.AllStoriesMonthlyTierCode, StringComparison.OrdinalIgnoreCase))
-        {
-            return StoryAccessPolicy.HasAllStoriesAccess(ActiveTierCodes);
-        }
-
-        return ActiveTierCodes.Contains(normalizedRequiredTierCode);
-    }
 
     private string BuildTierLockedMessage(string? requiredTierCode)
     {
