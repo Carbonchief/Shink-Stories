@@ -653,6 +653,19 @@ app.Use(async (httpContext, next) =>
     await next();
 });
 
+app.MapGet("/api/website-promotion/{page}", async (string page, IAdminManagementService management, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    var promotion = await management.GetActivePromotionAsync(page, context.RequestAborted);
+    if (promotion is null) return Results.NoContent();
+    return Results.Ok(new
+    {
+        promotion.Id, promotion.Description, promotion.Link, promotion.DisplayLimit,
+        remainingMs = (promotion.EndsAt - DateTimeOffset.UtcNow)?.TotalMilliseconds,
+        image = StoryItem.RewriteImagePathForBrowser(promotion.ImagePath)
+    });
+});
+
 app.MapGet("/healthz", (HttpContext httpContext) =>
 {
     httpContext.Response.Headers.CacheControl = "no-store";

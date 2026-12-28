@@ -1,0 +1,29 @@
+<schink-promotion data-page="@Page">
+    @if (Preview is not null)
+    {
+        <button type="button" class="try-preview" data-preview>
+            <i class="fa-solid fa-expand" aria-hidden="true"></i>
+            @(English ? "Preview pop-up" : "Bekyk opspringvenster")
+        </button>
+    }
+    <dialog aria-label="@(English ? "Promotion preview" : "Promosie")">
+        <button type="button" class="dismiss" autofocus aria-label="@(English ? "Close" : "Sluit")">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        @if (Preview is not null)
+        {
+            <img src="@Preview" alt="@Description" />
+        }
+        else
+        {
+            <a data-enhance-nav="false"><img alt="" /></a>
+        }
+    </dialog>
+</schink-promotion>
+
+@code {
+    [Parameter] public string? Page { get; set; }
+    [Parameter] public string? Preview { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public bool English { get; set; }
+}

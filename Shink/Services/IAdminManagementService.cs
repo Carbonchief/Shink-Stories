@@ -10,6 +10,11 @@ public sealed record AdminFinancialOverview(int FreeMembers, int PaidMembers, de
 
 public interface IAdminManagementService
 {
+    Task<PromotionSettings> GetPromotionSettingsAsync(string? adminEmail, CancellationToken cancellationToken = default);
+    Task<PromotionSettings?> SavePromotionAsync(string? adminEmail, WebsitePromotion promotion,
+        DateTimeOffset? expectedUpdate, CancellationToken cancellationToken = default);
+    Task<WebsitePromotion?> GetActivePromotionAsync(string page, CancellationToken cancellationToken = default);
+
     Task<bool> IsAdminAsync(string? email, CancellationToken cancellationToken = default);
     Task<bool> ChangeAdminEmailAsync(
         string? currentEmail,

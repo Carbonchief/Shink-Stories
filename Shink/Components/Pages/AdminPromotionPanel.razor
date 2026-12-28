@@ -1,0 +1,151 @@
+<section class="promotion">
+    <header>
+        <h2>@T("Promosie op die webwerf", "Website pop-up")</h2>
+        @if (_saved is not null)
+        {
+            var status = _saved.Promotion.StatusAt(DateTimeOffset.UtcNow);
+            <span class="status @status.ToString().ToLowerInvariant()" role="status">
+                <i class="fa-solid fa-circle" aria-hidden="true"></i>
+                @StatusLabel(status)
+            </span>
+        }
+    </header>
+    @if (_loading)
+    {
+        <p role="status">@T("Laai promosie…", "Loading promotion…")</p>
+    }
+    else if (_saved is not null)
+    {
+        <fieldset class="editor" disabled="@(_busy || _conflict)">
+            <div class="art">
+                <h3>@T("Promosieprent", "Artwork")</h3>
+                <div class="frame">
+                    @if (_preview is not null)
+                    {
+                        <img src="@_preview" alt="@_description" />
+                    }
+                    else
+                    {
+                        <i class="fa-regular fa-image" aria-hidden="true"></i>
+                    }
+                </div>
+                <div class="tools">
+                    <label class="upload">
+                        <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>
+                        @(_preview is null ? T("Kies prent", "Choose image") : T("Vervang prent", "Replace image"))
+                        <InputFile id="@InputId" accept=".png,.jpg,.jpeg,.webp" OnChange="SelectFileAsync" />
+                    </label>
+                    @if (_preview is not null)
+                    {
+                        <PromotionPopup Preview="@_preview" Description="@_description" English="@(LanguageCode == "en")" />
+                    }
+                </div>
+                <small>@T("JPG, PNG of WebP tot 10 MB. Die hele prent bly sigbaar op enige skerm.",
+                    "JPG, PNG or WebP up to 10 MB. The full image fits on any screen.")</small>
+                @if (_saved.Promotion.Id != Guid.Empty)
+                {
+                    <small>@T("’n Nuwe prent begin die telling van voor af.", "Replacing the image resets the display count.")</small>
+                }
+            </div>
+            <div class="settings">
+                <label>
+                    @T("Prentbeskrywing", "Image description")
+                    <input maxlength="180" placeholder="@T("Beskryf die aanbod in Afrikaans", "Describe the offer in Afrikaans")" @bind="_description" @bind:event="oninput" />
+                </label>
+                <label>
+                    @T("Skakel", "Destination link")
+                    <input type="text" inputmode="url" maxlength="2048" placeholder="/winkel" @bind="_link" @bind:event="oninput" aria-invalid="@(!ValidLink && _link.Length > 0 ? "true" : "false")" />
+                    <small class="@(!ValidLink && _link.Length > 0 ? "promo-error" : "")">@T("Gebruik ’n pad soos /winkel of ’n https://-skakel.", "Use a path like /winkel or an https:// link.")</small>
+                </label>
+                <fieldset>
+                    <legend>@T("Wys op", "Show on")</legend>
+                    <div class="choices">
+                        <label><input type="checkbox" @bind="_home" />@T("Tuis", "Home")</label>
+                        <label><input type="checkbox" @bind="_luister" />Luister</label>
+                        <label><input type="checkbox" @bind="_winkel" />Winkel</label>
+                    </div>
+                    @if (!_home && !_luister && !_winkel)
+                    {
+                        <small class="promo-error">@T("Kies minstens een bladsy.", "Select at least one page.")</small>
+                    }
+                </fieldset>
+                <fieldset>
+                    <legend>@T("Maksimum per blaaier", "Display limit per browser")</legend>
+                    <div class="choices">
+                        @foreach (var limit in Limits)
+                        {
+                            <label><input type="radio" name="promo-limit" checked="@(_limit == limit)" @onchange="() => _limit = limit" />
+                                @(limit == 0 ? T("Onbeperk", "Unlimited") : $"{limit}×")</label>
+                        }
+                    </div>
+                    <small>@T("Die prent verskyn net een keer per oop oortjie, selfs al besoek jy meer as een gekose bladsy.",
+                        "Shown once per tab session across all selected pages.")</small>
+                </fieldset>
+            </div>
+        </fieldset>
+        <fieldset class="schedule" disabled="@(_busy || _conflict)">
+            <div class="schedule-heading">
+                <label>
+                    <input type="checkbox" @bind="_scheduled" />
+                    @T("Stel begin- en eindtyd", "Set start and end times")
+                </label>
+                <small><i class="fa-regular fa-clock" aria-hidden="true"></i> SAST (UTC+2)</small>
+            </div>
+            @if (_scheduled)
+            {
+                <div class="dates">
+                    <label>
+                        @T("Begindatum en -tyd", "Start date and time")
+                        <input type="datetime-local" value="@_start" required @onchange="e => _start = e.Value?.ToString() ?? string.Empty" />
+                    </label>
+                    <label>
+                        @T("Einddatum en -tyd", "End date and time")
+                        <input type="datetime-local" value="@_end" required @onchange="e => _end = e.Value?.ToString() ?? string.Empty" />
+                    </label>
+                </div>
+                @if (ScheduleError is { } problem)
+                {
+                    <small role="status" class="promo-error">@problem</small>
+                }
+                else if (!_enabled)
+                {
+                    <small>@T("Skakel “Wys op die webwerf” aan om die promosie te skeduleer.",
+                        "Turn on “Show on website” to schedule this pop-up.")</small>
+                }
+                else
+                {
+                    <small>@T("Die promosie verskyn net binne hierdie tydperk.", "The pop-up only appears during this period.")</small>
+                }
+            }
+        </fieldset>
+        <footer>
+            <label class="enable">
+                <input type="checkbox" role="switch" @bind="_enabled" disabled="@(_busy || _conflict)" />
+                @T("Wys op die webwerf", "Show on website")
+            </label>
+            <div class="tools">
+                @if (Changed && !_conflict)
+                {
+                    <button type="button" disabled="@_busy" @onclick="Reset">@T("Herstel", "Discard changes")</button>
+                }
+                <button type="button" class="save" disabled="@(!CanSave)" @onclick="SaveAsync">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>
+                    @(_busy ? T("Besig…", "Working…") : SaveLabel)
+                </button>
+            </div>
+        </footer>
+        @if (!Ready && _error is null)
+        {
+            <small>@T("Kies ’n prent en minstens een bladsy. Voeg ’n beskrywing en ’n geldige skakel by.",
+                "Choose an image and at least one page. Add a description and a valid link.")</small>
+        }
+    }
+    @if (_error is not null)
+    {
+        <p role="alert" class="promo-error">@_error</p>
+        @if (_saved is null || _conflict)
+        {
+            <button type="button" @onclick="LoadAsync">@T("Herlaai", "Reload")</button>
+        }
+    }
+</section>

@@ -41,6 +41,11 @@
     <JsonLdScript Json="@LuisterJsonLd" />
 </HeadContent>
 
+@if (RendererInfo.IsInteractive)
+{
+    <PromotionPopup Page="luister" />
+}
+
 <div class="luister-page-shell">
     <section class="gratis-hero">
         <picture class="responsive-hero-picture">

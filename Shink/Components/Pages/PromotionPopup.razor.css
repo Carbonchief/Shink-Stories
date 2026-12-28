@@ -1,0 +1,51 @@
+dialog {
+    position: fixed;
+    padding: 0;
+    margin: auto;
+    width: fit-content;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    color: white;
+}
+dialog::backdrop {
+    background: rgb(6 14 21 / 74%);
+    backdrop-filter: blur(6px);
+}
+dialog a, dialog img { display: block; border-radius: 18px; }
+dialog a { cursor: pointer; }
+dialog img {
+    width: auto;
+    height: auto;
+    max-width: min(680px, 100vw - 40px);
+    max-height: calc(100vh - 136px);
+    max-height: calc(100dvh - 136px - 2 * env(safe-area-inset-top));
+    box-shadow: 0 16px 48px #0005;
+}
+.dismiss, .try-preview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    cursor: pointer;
+    border: 1px solid #ffffff59;
+    background: #13202b;
+    color: white;
+}
+.dismiss {
+    position: absolute;
+    top: -52px;
+    right: 0;
+    border-radius: 50%;
+    width: 44px;
+    font-size: 1.25rem;
+}
+.try-preview { padding: 0 16px; gap: 8px; border-radius: 10px; font-weight: 600; font-size: .875rem; }
+button:hover { background: #284258; }
+:is(button,a):focus-visible { outline: 3px solid #8be4d6; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+    dialog[open] { animation: reveal-promotion .18s ease-out; }
+    @keyframes reveal-promotion { from { opacity: 0; transform: translateY(6px); } }
+}

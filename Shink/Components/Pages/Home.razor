@@ -47,6 +47,11 @@
     <JsonLdScript Json="@HomeWebSiteJsonLd" />
 </HeadContent>
 
+@if (RendererInfo.IsInteractive)
+{
+    <PromotionPopup Page="home" />
+}
+
 <section class="hero">
     <div class="hero-backdrop" aria-hidden="true"></div>
 

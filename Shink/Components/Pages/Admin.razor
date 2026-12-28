@@ -98,7 +98,7 @@
     else
     {
         <div class="admin-tabs-shell">
-        @* Keep the Blog draft mounted after its first visit. Other sections load only while selected. *@
+        @* Keep Blog and Promotion drafts mounted after their first visit. Other sections load only while selected. *@
         <MudTabs MinimumTabWidth="max-content" Class="admin-tabs" HideSlider="true" KeepPanelsAlive="true"
                  Rounded="true"
                  OnPreviewInteraction="HandleAdminTabPreviewInteraction"
@@ -3769,6 +3769,9 @@
                 <AdminScheduledNotifications AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" />
             </AdminTabPanel>
 
+            <AdminTabPanel Text='@T("Promosie", "Promotion")' RetainAfterVisit="true">
+                <AdminPromotionPanel AdminEmail="@CurrentAdminEmail" LanguageCode="@CurrentLanguageCode" UploadImageAsync="UploadFeaturedImageAsync" />
+            </AdminTabPanel>
         </MudTabs>
         </div>
 

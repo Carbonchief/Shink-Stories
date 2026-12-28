@@ -25,6 +25,11 @@
     <JsonLdScript Json="@StoreJsonLd" />
 </HeadContent>
 
+@if (View == "catalog" && !HasPaymentStatus)
+{
+    <PromotionPopup Page="winkel" />
+}
+
 <section class="winkel-page" data-store
          data-store-module="@Assets["Components/Store/StoreShell.razor.js"]"
          data-quantity-script="@Assets["js/winkel-quantity.js"]" data-store-view="@View" data-store-delivery-cents="@StoreCheckoutRules.ToCents(StoreCheckoutRules.DeliveryFeeZar)"
