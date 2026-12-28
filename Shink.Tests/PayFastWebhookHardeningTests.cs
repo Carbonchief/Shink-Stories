@@ -1,11 +1,39 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Shink.Services;
 
 namespace Shink.Tests;
 
 [TestClass]
 public class PayFastWebhookHardeningTests
 {
+    [TestMethod]
+    public async Task PayFastItn_UsesExactFormValuesAndRejectsTampering()
+    {
+        using var http = new HttpClient();
+        var service = new PayFastCheckoutService(http, Options.Create(new PayFastOptions { Passphrase = "test/key" }));
+        const string encoded = "email_address=one%2Btwo%40example.org&name_last=&item_name=+A%7EB+%26+C+";
+        var signature = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(encoded + "&passphrase=test%2Fkey")))
+            .ToLowerInvariant();
+        var request = new DefaultHttpContext().Request;
+        request.ContentType = "application/x-www-form-urlencoded";
+        request.Body = new MemoryStream(Encoding.UTF8.GetBytes(encoded + "&signature=" + signature));
+        var form = await request.ReadFormAsync();
+        Assert.AreEqual(encoded, service.BuildItnValidationPayload(form));
+        Assert.IsTrue(service.IsItnSignatureValid(form));
+
+        var changed = form.ToDictionary();
+        changed["email_address"] = "one two@example.org";
+        Assert.IsFalse(service.IsItnSignatureValid(new FormCollection(changed)));
+        changed["email_address"] = new StringValues(["one+two@example.org", "other@example.org"]);
+        Assert.IsFalse(service.IsItnSignatureValid(new FormCollection(changed)));
+    }
+
     [TestMethod]
     public void FailedPayFastWebhookAttemptsAreLoggedWithPayload()
     {

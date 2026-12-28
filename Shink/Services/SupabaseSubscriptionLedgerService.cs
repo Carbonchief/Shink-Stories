@@ -7985,7 +7985,10 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             };
         }
 
-        return formCollection.ToDictionary(field => field.Key, field => field.Value.ToString());
+        var payload = formCollection.ToDictionary(field => field.Key, field => field.Value.ToString());
+        // PostgreSQL jsonb discards key order. Preserve it for signature troubleshooting.
+        payload["_itn_field_order"] = string.Join(",", formCollection.Keys);
+        return payload;
     }
 
     private static object SerializePaystackPayload(string? payloadJson)

@@ -138,21 +138,31 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
     public bool IsItnSignatureValid(IFormCollection formCollection)
     {
         var postedSignature = formCollection["signature"].ToString();
-        if (string.IsNullOrWhiteSpace(postedSignature))
+        if (string.IsNullOrWhiteSpace(postedSignature) || formCollection.Any(field => field.Value.Count != 1))
         {
             return false;
         }
 
-        var fields = BuildItnFields(formCollection);
-        var expectedSignature = GenerateSignature(fields, _options.Passphrase, includeEmptyValues: true);
+        var payload = BuildItnValidationPayload(formCollection);
+        if (!string.IsNullOrWhiteSpace(_options.Passphrase))
+        {
+            payload += "&passphrase=" + EncodeItnValue(_options.Passphrase);
+        }
+
+        var expectedSignature = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(payload)));
         return string.Equals(postedSignature, expectedSignature, StringComparison.OrdinalIgnoreCase);
     }
 
-    public string BuildItnValidationPayload(IFormCollection formCollection)
-    {
-        var fields = BuildItnFields(formCollection);
-        return BuildSignaturePayload(fields, passphrase: null, includeEmptyValues: true);
-    }
+    // ReadFormAsync already decoded form spaces and literal plus signs. Match PHP
+    // urlencode on the original values, including empty fields, in received order.
+    public string BuildItnValidationPayload(IFormCollection formCollection) =>
+        string.Join('&', formCollection
+            .Where(field => !string.Equals(field.Key, "signature", StringComparison.OrdinalIgnoreCase))
+            .Select(field => $"{field.Key}={EncodeItnValue(field.Value.ToString())}"));
+
+    private static string EncodeItnValue(string value) =>
+        Uri.EscapeDataString(value).Replace("%20", "+", StringComparison.Ordinal)
+            .Replace("~", "%7E", StringComparison.Ordinal);
 
     public async Task<bool> ValidateServerConfirmationAsync(string validationPayload, CancellationToken cancellationToken = default)
     {
@@ -204,21 +214,7 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
             endpoint = $"{endpoint}?testing=true";
         }
 
-        var timestamp = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
-        var signatureFields = new List<KeyValuePair<string, string>>
-        {
-            new("merchant-id", _options.MerchantId.Trim()),
-            new("version", "v1"),
-            new("timestamp", timestamp)
-        };
-
-        var signature = GenerateApiSignature(signatureFields, _options.Passphrase);
-        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(apiBaseUri, endpoint));
-        request.Headers.TryAddWithoutValidation("merchant-id", _options.MerchantId.Trim());
-        request.Headers.TryAddWithoutValidation("version", "v1");
-        request.Headers.TryAddWithoutValidation("timestamp", timestamp);
-        request.Headers.TryAddWithoutValidation("signature", signature);
-
+        using var request = CreateSignedApiRequest(HttpMethod.Put, new Uri(apiBaseUri, endpoint));
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -263,11 +259,25 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
         }
     }
 
-    private static List<KeyValuePair<string, string>> BuildItnFields(IFormCollection formCollection) =>
-        formCollection
-            .Where(item => !string.Equals(item.Key, "signature", StringComparison.OrdinalIgnoreCase))
-            .Select(item => new KeyValuePair<string, string>(item.Key, item.Value.ToString()))
-            .ToList();
+    private HttpRequestMessage CreateSignedApiRequest(HttpMethod method, Uri uri)
+    {
+        var timestamp = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+        var signatureFields = new List<KeyValuePair<string, string>>
+        {
+            new("merchant-id", _options.MerchantId.Trim()),
+            new("version", "v1"),
+            new("timestamp", timestamp)
+        };
+
+        var signature = GenerateApiSignature(signatureFields, _options.Passphrase);
+        var request = new HttpRequestMessage(method, uri);
+        request.Headers.TryAddWithoutValidation("merchant-id", _options.MerchantId.Trim());
+        request.Headers.TryAddWithoutValidation("version", "v1");
+        request.Headers.TryAddWithoutValidation("timestamp", timestamp);
+        request.Headers.TryAddWithoutValidation("signature", signature);
+
+        return request;
+    }
 
     private static (string FirstName, string LastName, string EmailAddress) GetBuyerDetails(ClaimsPrincipal user)
     {
@@ -334,9 +344,9 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
         return $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
     }
 
-    private static string GenerateSignature(IEnumerable<KeyValuePair<string, string>> fields, string? passphrase, bool includeEmptyValues = false)
+    private static string GenerateSignature(IEnumerable<KeyValuePair<string, string>> fields, string? passphrase)
     {
-        var payload = BuildSignaturePayload(fields, passphrase, includeEmptyValues);
+        var payload = BuildSignaturePayload(fields, passphrase);
         var payloadBytes = Encoding.UTF8.GetBytes(payload);
         var hash = MD5.HashData(payloadBytes);
         return Convert.ToHexString(hash).ToLowerInvariant();
@@ -371,7 +381,7 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
         return PercentEncodingRegex().Replace(encoded, match => match.Value.ToUpperInvariant());
     }
 
-    private static string BuildSignaturePayload(IEnumerable<KeyValuePair<string, string>> fields, string? passphrase, bool includeEmptyValues = false)
+    private static string BuildSignaturePayload(IEnumerable<KeyValuePair<string, string>> fields, string? passphrase)
     {
         var parts = new List<string>();
         foreach (var (key, value) in fields)
@@ -381,7 +391,7 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
                 continue;
             }
 
-            if (!includeEmptyValues && string.IsNullOrWhiteSpace(value))
+            if (string.IsNullOrWhiteSpace(value))
             {
                 continue;
             }

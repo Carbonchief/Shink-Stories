@@ -226,7 +226,9 @@ builder.Services.AddHttpClient<ISupabaseAuthService, SupabaseAuthService>().With
 builder.Services.AddHttpClient<IAuthSessionService, SupabaseAuthSessionService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<IStoryCatalogService, SupabaseStoryCatalogService>().WithSupabaseResponseCompression().AddHttpMessageHandler<SupabasePublicContentCacheHandler>();
 builder.Services.AddHttpClient<IStoreProductCatalogService, SupabaseStoreProductCatalogService>().WithSupabaseResponseCompression().AddHttpMessageHandler<SupabasePublicContentCacheHandler>();
-builder.Services.AddHttpClient<PayFastCheckoutService>();
+// Payfast subscription API paths contain the private agreement token.
+builder.Services.AddHttpClient<PayFastCheckoutService>().RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<PaystackCheckoutService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<PaystackAuthorizationRetryBatchService>().WithSupabaseResponseCompression();
 builder.Services.AddHttpClient<ISubscriptionLedgerService, SupabaseSubscriptionLedgerService>().WithSupabaseResponseCompression();
@@ -279,6 +281,10 @@ if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
     }
     builder.Services.AddHostedService<PaystackAuthorizationSubscriptionBillingWorker>();
     builder.Services.AddHostedService<SubscriptionPaymentRecoveryWorker>();
+    if (builder.Configuration.GetValue<bool>("PayFast:ReconcileRenewals"))
+    {
+        builder.Services.AddHostedService<PayFastRenewalWorker>();
+    }
     builder.Services.AddHostedService<PaystackCardUpdateWorker>();
     builder.Services.AddHostedService<AdminOpsAlertDeliveryWorker>();
     builder.Services.AddHostedService<AbandonedCartRecoveryCancellationWorker>();
