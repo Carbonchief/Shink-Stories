@@ -240,18 +240,7 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
         _playlist = playlist;
         var appearance = ResolveShowcaseAppearance(playlist);
         _pageTextColor = appearance.FontColor;
-        Brush pageBackground = appearance.BackgroundStartColor.Equals(appearance.BackgroundEndColor)
-            ? new SolidColorBrush(appearance.BackgroundStartColor)
-            : new LinearGradientBrush(
-                [
-                    new GradientStop(appearance.BackgroundStartColor, 0),
-                    new GradientStop(appearance.BackgroundEndColor, 1)
-                ],
-                new Point(0, 0),
-                new Point(0, 1));
-        Background = pageBackground;
-        // The transparent list already shows the page background. Painting the
-        // same full-screen brush here doubles overdraw on every scrolling frame.
+        BackgroundColor = appearance.BackgroundEndColor;
         _stories.Clear();
         foreach (var story in playlist.Stories)
         {
@@ -267,15 +256,22 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
 
     private View BuildHeader(MobilePlaylist playlist, ShowcaseAppearance appearance)
     {
+        // Scroll the gradient with the artwork so the colours meet at every scroll position.
+        Brush introBackground = appearance.BackgroundStartColor.Equals(appearance.BackgroundEndColor)
+            ? new SolidColorBrush(appearance.BackgroundStartColor)
+            : new LinearGradientBrush(
+                [
+                    new GradientStop(appearance.BackgroundStartColor, 0),
+                    new GradientStop(appearance.BackgroundEndColor, 1)
+                ],
+                new Point(0, 0),
+                new Point(0, 1));
         var body = new VerticalStackLayout
         {
             Spacing = 16,
-            BackgroundColor = Colors.Transparent,
-            Children =
-            {
-                BuildHero(playlist, appearance),
-                BuildIntro(playlist)
-            }
+            Padding = new Thickness(0, 16, 0, 0),
+            Background = introBackground,
+            Children = { BuildIntro(playlist) }
         };
 
         if (playlist.ShowcaseStory is { } showcaseStory)
@@ -292,7 +288,11 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
             HorizontalTextAlignment = TextAlignment.Center,
             Margin = new Thickness(14, 2, 14, 0)
         });
-        return body;
+        return new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { BuildHero(playlist, appearance), body }
+        };
     }
 
     private View BuildHero(MobilePlaylist playlist, ShowcaseAppearance appearance)
@@ -304,11 +304,26 @@ public sealed class PlaylistStoriesPage : ContentPage, IQueryAttributable
             Aspect = Aspect.AspectFill
         };
 
+        var start = appearance.BackgroundStartColor;
+        var artworkFade = new Grid
+        {
+            InputTransparent = true,
+            Background = new LinearGradientBrush(
+                [
+                    new GradientStop(start.WithAlpha(0), 0.70f),
+                    new GradientStop(start.WithAlpha(0.07f), 0.75f),
+                    new GradientStop(start.WithAlpha(0.50f), 0.85f),
+                    new GradientStop(start.WithAlpha(0.93f), 0.95f),
+                    new GradientStop(start, 1)
+                ],
+                new Point(0, 0),
+                new Point(0, 1))
+        };
         var heroGrid = new Grid
         {
             SafeAreaEdges = SafeAreaEdges.None,
             BackgroundColor = appearance.BackgroundStartColor,
-            Children = { backdrop }
+            Children = { backdrop, artworkFade }
         };
 
         if (!string.IsNullOrWhiteSpace(appearance.LogoUrl))

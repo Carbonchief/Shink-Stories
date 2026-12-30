@@ -8,7 +8,7 @@
     gap: 1.25rem;
     box-sizing: border-box;
     color: var(--playlist-showcase-font-color);
-    background: linear-gradient(180deg, var(--playlist-showcase-background-start) 0%, var(--playlist-showcase-background-end) 100%);
+    background: linear-gradient(180deg, var(--playlist-showcase-background-start) 80dvh, var(--playlist-showcase-background-end) 100%);
 }
 
 .playlist-showcase-loading-state {
@@ -44,7 +44,6 @@
     min-height: 80dvh;
     overflow: hidden;
     isolation: isolate;
-    background: var(--playlist-showcase-background-start);
 }
 
 .playlist-showcase-splash-backdrop {
@@ -54,6 +53,10 @@
     height: 100%;
     object-fit: cover;
     object-position: center bottom;
+    --artwork-fade: linear-gradient(to bottom, black 70%, rgb(0 0 0 / 93%) 75%,
+        rgb(0 0 0 / 50%) 85%, rgb(0 0 0 / 7%) 95%, transparent 100%);
+    -webkit-mask-image: var(--artwork-fade);
+    mask-image: var(--artwork-fade);
 }
 
 .playlist-showcase-splash-backdrop.is-first-story-fallback {
@@ -513,14 +516,6 @@ body.schink-night-mode .playlist-showcase-page {
 
 body.schink-night-mode .playlist-showcase-page {
     color: #f3f0e8;
-}
-
-body.schink-night-mode .playlist-showcase-splash {
-    box-shadow: inset 0 -120px 120px rgba(15, 21, 25, 0.72);
-}
-
-body.schink-night-mode .playlist-showcase-splash-backdrop {
-    background: #0f1519;
 }
 
 body.schink-night-mode .playlist-showcase-splash-logo {
