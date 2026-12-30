@@ -125,13 +125,19 @@ public class R2AudioDeliverySourceTests
     public async Task CutoverSignsOnlyThePrivateCopyAcrossOldAndNewRecords(string? legacyBucket, string key)
     {
         using var storage = CreateStorageService("schink-private");
+        var signing = System.Diagnostics.Stopwatch.StartNew();
         var mobile = await storage.CreateAudioReadUrlAsync(legacyBucket, key, TimeSpan.FromHours(4));
+        signing.Stop();
         var web = await storage.CreateVideoReadUrlAsync(legacyBucket, "old/video.mp4", TimeSpan.FromMinutes(30));
         Assert.IsNotNull(mobile);
         Assert.IsNotNull(web);
         Assert.AreEqual("/schink-private/old/song.mp3", mobile.AbsolutePath);
         Assert.AreEqual("/schink-private/old/video.mp4", web.AbsolutePath);
-        StringAssert.Contains(mobile.Query, "X-Amz-Expires=14400");
+        // The SDK computes whole seconds remaining after preparing the signing request.
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(mobile.Query);
+        Assert.IsTrue(int.TryParse(query["X-Amz-Expires"], out var seconds));
+        Assert.IsTrue(seconds <= 14400 && seconds >= 14400 - Math.Ceiling(signing.Elapsed.TotalSeconds),
+            $"Unexpected signed lifetime of {seconds} seconds after {signing.Elapsed.TotalSeconds:F3}s signing.");
         StringAssert.Contains(web.Query, "X-Amz-Signature=");
         Assert.IsNull(await storage.CreateAudioReadUrlAsync(null, "https://unknown.example/file.mp3", TimeSpan.FromMinutes(30)));
     }
