@@ -7216,8 +7216,6 @@ static async Task<AuthCookieSignInResult> SignInUserAsync(
 
     var sessionIssueResult = await authSessionService.IssueSessionAsync(
         email,
-        httpContext.Request.Headers.UserAgent.ToString(),
-        httpContext.Connection.RemoteIpAddress?.ToString(),
         IsWebsiteBrowserRequest(httpContext),
         httpContext.RequestAborted);
     if (!sessionIssueResult.IsSuccess || sessionIssueResult.SessionId == Guid.Empty)

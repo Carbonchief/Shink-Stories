@@ -1320,8 +1320,6 @@ public partial class SupabaseAdminManagementSelfServiceTests
     {
         public Task<AuthSessionIssueResult> IssueSessionAsync(
             string? email,
-            string? userAgent,
-            string? ipAddress,
             bool isBrowser,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new AuthSessionIssueResult(false, Guid.Empty, 0, 0));

@@ -1065,7 +1065,9 @@ public class AdminAnalyticsSourceTests
     }
 
     [TestMethod]
-    public void PaystackRecoveryCanMatchAuthorizationWithoutSubscriptionCode()
+    [DataRow("AUTH_recurring")]
+    [DataRow("sha256:956cf167672b4976ecd126c9dbb0408500ecbe34c679aa33bcb5eb2b734201da")]
+    public void PaystackRecoveryCanMatchAuthorizationWithoutSubscriptionCode(string storedAuthorization)
     {
         var subscriberId = Guid.NewGuid();
         var subscriptionId = Guid.NewGuid();
@@ -1073,7 +1075,7 @@ public class AdminAnalyticsSourceTests
         var rows = CreateSubscriptionRows(CreateSubscriptionRow(subscriberId, "shink_app", "active",
             paidAt.AddMonths(-2), null, 79m, "all_stories_monthly", "SUB_recurring", "paystack",
             subscriptionId: subscriptionId, providerToken: "AUTH_recurring"));
-        var events = CreateRevenueEvents(CreateRevenueEvent(paidAt, 7900m, authorizationCode: "AUTH_recurring"));
+        var events = CreateRevenueEvents(CreateRevenueEvent(paidAt, 7900m, authorizationCode: storedAuthorization));
         var recoveries = CreateSubscriptionRecoveryRows(CreateSubscriptionRecoveryRow(subscriptionId, "paystack",
             paidAt.AddDays(-2), "suspended", firstFailedAt: paidAt.AddDays(-5)));
 

@@ -112,6 +112,9 @@ public sealed partial class SupabaseSubscriptionLedgerService
                 ["updated_at"] = nowUtc
             };
             if (result.SubscriptionId is not null) completion["subscription_id"] = result.SubscriptionId;
+            // Retain the original envelope for outstanding work. Once processed,
+            // replace it with a receipt in the same lease-guarded completion.
+            if (!pending) completion["payload"] = PaystackEventReceipt.Create(job.Payload);
             var completionUri = new Uri(baseUri, "rest/v1/paystack_card_update_jobs" +
                 $"?job_id=eq.{job.JobId}&lease_token=eq.{job.LeaseToken}&status=eq.processing&select=job_id");
             using var completionRequest = CreateJsonRequest(HttpMethod.Patch, completionUri, apiKey, completion, "return=representation");

@@ -7163,7 +7163,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             event_dedupe_key = eventDedupeKey,
             processing_status = "processing",
             processing_error = (string?)null,
-            payload
+            payload = PaystackEventReceipt.ForStorage(provider, payload)
         };
 
         var uri = new Uri(baseUri, "rest/v1/subscription_events?on_conflict=provider,event_dedupe_key&select=event_id,subscription_id,processing_status");
@@ -7316,7 +7316,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             provider_transaction_id = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId,
             event_type = eventType,
             event_status = string.IsNullOrWhiteSpace(eventStatus) ? null : eventStatus,
-            payload,
+            payload = PaystackEventReceipt.ForStorage(provider, payload),
             processing_status = "processed",
             processing_error = (string?)null
         };
@@ -7362,7 +7362,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             event_dedupe_key = BuildSubscriptionEventDedupeKey(provider, eventType, providerPaymentId, providerTransactionId, payload),
             processing_status = "processed",
             processing_error = (string?)null,
-            payload
+            payload = PaystackEventReceipt.ForStorage(provider, payload)
         };
 
         var uri = new Uri(baseUri, "rest/v1/subscription_events");
@@ -7405,7 +7405,7 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             provider_transaction_id = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId,
             failure_stage = failureStage,
             error_message = errorMessage,
-            payload
+            payload = PaystackEventReceipt.ForStorage(provider, payload)
         };
 
         var uri = new Uri(baseUri, "rest/v1/payment_webhook_failures");

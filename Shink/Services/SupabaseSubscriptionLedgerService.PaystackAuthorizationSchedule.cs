@@ -402,7 +402,7 @@ public sealed partial class SupabaseSubscriptionLedgerService
             status,
             provider_transaction_id = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId,
             error_message = string.IsNullOrWhiteSpace(errorMessage) ? null : errorMessage,
-            payload = string.IsNullOrWhiteSpace(rawPayload) ? null : DeserializePayloadObject(rawPayload)
+            payload = string.IsNullOrWhiteSpace(rawPayload) ? null : PaystackEventReceipt.Create(DeserializePayloadObject(rawPayload))
         };
         using var request = CreateJsonRequest(
             new HttpMethod("PATCH"),

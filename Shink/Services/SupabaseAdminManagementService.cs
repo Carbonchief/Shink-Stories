@@ -4979,7 +4979,10 @@ public sealed partial class SupabaseAdminManagementService(
             var identifiers = new[]
             {
                 subscription.ProviderPaymentId, subscription.ProviderTransactionId,
-                subscription.ProviderToken, recovery.ProviderPaymentId
+                subscription.ProviderToken, recovery.ProviderPaymentId,
+                // Read legacy events and new receipts throughout the rollout.
+                string.IsNullOrWhiteSpace(subscription.ProviderToken)
+                    ? null : PaystackEventReceipt.Fingerprint(subscription.ProviderToken.Trim())
             }.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!.Trim()).ToArray();
             var matchingEvents = identifiers
                 .SelectMany(identifier => paystackEventsByIdentifier.GetValueOrDefault(identifier) ?? [])

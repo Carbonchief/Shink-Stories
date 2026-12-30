@@ -4,8 +4,6 @@ public interface IAuthSessionService
 {
     Task<AuthSessionIssueResult> IssueSessionAsync(
         string? email,
-        string? userAgent,
-        string? ipAddress,
         bool isBrowser,
         CancellationToken cancellationToken = default);
 

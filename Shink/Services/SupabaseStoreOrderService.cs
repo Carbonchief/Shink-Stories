@@ -213,16 +213,6 @@ public sealed class SupabaseStoreOrderService(
             ["updated_at"] = nowUtc
         };
 
-        var rawPayload = DeserializePayloadObject(update.RawPayload);
-        if (string.Equals(update.Source, "webhook", StringComparison.OrdinalIgnoreCase))
-        {
-            payload["raw_webhook_payload"] = rawPayload;
-        }
-        else
-        {
-            payload["raw_verify_response"] = rawPayload;
-        }
-
         var escapedReference = Uri.EscapeDataString(update.OrderReference.Trim());
         var uri = new Uri(baseUri, $"rest/v1/store_orders?order_reference=eq.{escapedReference}");
 
@@ -470,21 +460,6 @@ public sealed class SupabaseStoreOrderService(
         }
 
         return NormalizePaymentStatus(explicitStatus);
-    }
-
-    private static object DeserializePayloadObject(string payloadJson)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<JsonElement>(payloadJson);
-        }
-        catch (JsonException)
-        {
-            return new Dictionary<string, string>
-            {
-                ["raw"] = payloadJson
-            };
-        }
     }
 
     private static DateTimeOffset? ParseDateTimeOffset(string? value) =>

@@ -17,6 +17,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         Assert.IsTrue(result.IsDeferred);
         Assert.IsTrue(result.IsCardVerification);
         Assert.HasCount(1, fixture.Jobs);
+        Assert.Contains("AUTH_updated_card", fixture.Jobs.Single().Value.Payload.GetRawText());
         Assert.AreEqual(0, fixture.ProviderRequestCount);
         Assert.IsEmpty(fixture.Handler.SubscriptionPatchPayloads);
         Assert.IsEmpty(fixture.Handler.PaystackChargePayloads);
@@ -33,6 +34,9 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         Assert.HasCount(1, fixture.Jobs);
         Assert.AreEqual("completed", fixture.Jobs.Single().Value.Status);
         Assert.AreEqual("card_update_applied", fixture.Jobs.Single().Value.ResultCode);
+        Assert.DoesNotContain("AUTH_updated_card", fixture.Jobs.Single().Value.Payload.GetRawText());
+        Assert.Contains("update-card-transaction", fixture.Jobs.Single().Value.Payload.GetRawText());
+        Assert.IsTrue(fixture.Handler.SubscriptionEventPayloads.All(p => !p.Contains("AUTH_updated_card", StringComparison.Ordinal)));
         Assert.IsEmpty(fixture.Handler.PaystackChargePayloads);
     }
 
@@ -57,6 +61,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
 
         Assert.AreEqual("pending", fixture.Jobs.Single().Value.Status);
         Assert.AreEqual("provider_card_update", fixture.Jobs.Single().Value.ResultCode);
+        Assert.Contains("AUTH_updated_card", fixture.Jobs.Single().Value.Payload.GetRawText());
         Assert.IsEmpty(fixture.Handler.SubscriptionPatchPayloads, "Do not replace even the local card until Paystack's subscription binding matches.");
         Assert.IsEmpty(fixture.Handler.PaystackChargePayloads);
         Assert.HasCount(1, alerts.Requests);
@@ -254,6 +259,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
                 using var doc = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
                 job.Status = doc.RootElement.GetProperty("status").GetString()!;
                 job.ResultCode = doc.RootElement.GetProperty("result_code").GetString();
+                if (doc.RootElement.TryGetProperty("payload", out var receipt)) job.Payload = receipt.Clone();
                 if (doc.RootElement.TryGetProperty("subscription_id", out var subscription)) job.SubscriptionId = subscription.GetString();
                 job.AvailableAt = doc.RootElement.GetProperty("available_at").GetDateTimeOffset();
                 return JsonResponse(JsonSerializer.Serialize(new[] { new { job_id = job.Id } }));
@@ -266,7 +272,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     {
         public Guid Id { get; } = Guid.NewGuid();
         public string Key { get; init; } = "";
-        public JsonElement Payload { get; init; }
+        public JsonElement Payload { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset AvailableAt { get; set; } = DateTimeOffset.UtcNow;
         public Guid Lease { get; set; }

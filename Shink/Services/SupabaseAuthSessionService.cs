@@ -21,8 +21,6 @@ public sealed class SupabaseAuthSessionService(
 
     public async Task<AuthSessionIssueResult> IssueSessionAsync(
         string? email,
-        string? userAgent,
-        string? ipAddress,
         bool isBrowser,
         CancellationToken cancellationToken = default)
     {
@@ -73,9 +71,7 @@ public sealed class SupabaseAuthSessionService(
                 {
                     session_id = sessionId,
                     email = normalizedEmail,
-                    expires_at = expiresAtUtc.UtcDateTime,
-                    user_agent = NormalizeOptionalText(userAgent, 512),
-                    ip_address = NormalizeOptionalText(ipAddress, 64)
+                    expires_at = expiresAtUtc.UtcDateTime
                 }
             };
 
@@ -506,17 +502,6 @@ public sealed class SupabaseAuthSessionService(
     {
         var apiKey = _supabaseOptions.SecretKey?.Trim();
         return string.IsNullOrWhiteSpace(apiKey) ? null : apiKey;
-    }
-
-    private static string? NormalizeOptionalText(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var normalized = value.Trim();
-        return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
     private sealed class AuthSessionRow

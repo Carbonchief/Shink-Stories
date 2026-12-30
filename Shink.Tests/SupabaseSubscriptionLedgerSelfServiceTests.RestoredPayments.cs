@@ -167,6 +167,10 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             Assert.AreEqual(subscriptionId, replay.SubscriptionId);
         }
         Assert.HasCount(2, events);
+        Assert.IsTrue(handler.SubscriptionEventPayloads.All(body => !body.Contains("AUTH_shared", StringComparison.Ordinal)),
+            "Neither the processing claim nor the final receipt should copy the reusable token.");
+        Assert.IsTrue(handler.SubscriptionEventPayloads.Any(body => body.Contains(
+            "sha256:b7aac8fb8dce14f85b7ee435802455838befae68cbb986109c794ee9c444ff1f", StringComparison.Ordinal)));
         foreach (var row in events.Values)
         {
             Assert.AreEqual(subscriptionId, row["subscription_id"]!.ToString());
