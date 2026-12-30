@@ -240,6 +240,8 @@ builder.Services.AddHttpClient<IStoreCustomerDetailsService, SupabaseStoreCustom
 builder.Services.AddSingleton<StoreReceiptAccess>();
 builder.Services.AddHttpClient<IStoreOrderNotificationService, ResendStoreOrderNotificationService>();
 builder.Services.AddHttpClient<ISubscriptionNotificationEmailService, ResendSubscriptionNotificationEmailService>();
+builder.Services.AddHttpClient<PromoGiftDeliveryService>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<ISubscriptionPaymentRecoveryEmailService, ResendSubscriptionPaymentRecoveryEmailService>();
 builder.Services.AddHttpClient<ISchoolSeatNotificationEmailService, ResendSchoolSeatNotificationEmailService>();
 builder.Services.AddHttpClient<IGratisSubscriberEmailSequenceService, ResendGratisSubscriberEmailSequenceService>();
@@ -287,6 +289,7 @@ if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
     }
     builder.Services.AddHostedService<PaystackCardUpdateWorker>();
     builder.Services.AddHostedService<AdminOpsAlertDeliveryWorker>();
+    builder.Services.AddHostedService<PromoGiftDeliveryWorker>();
     builder.Services.AddHostedService<AbandonedCartRecoveryCancellationWorker>();
 }
 builder.Services.AddRateLimiter(options =>
@@ -873,8 +876,16 @@ app.MapGet("/media/resources/{resourceDocumentId:guid}", async (
     IResourceDocumentStorageService resourceDocumentStorageService,
     HttpContext httpContext) =>
 {
+    var download = httpContext.Request.Query["download"] == "1";
     if (!(httpContext.User.Identity?.IsAuthenticated ?? false))
     {
+        if (download)
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.Redirect(QueryHelpers.AddQueryString(
+                "/teken-in", "returnUrl", PromoGiftDownload.PathFor(resourceDocumentId)));
+        }
+
         return Results.Unauthorized();
     }
 
@@ -913,7 +924,10 @@ app.MapGet("/media/resources/{resourceDocumentId:guid}", async (
     httpContext.Response.Headers.Pragma = "no-cache";
     httpContext.Response.Headers.Expires = "0";
     httpContext.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-    httpContext.Response.Headers.ContentDisposition = $"inline; filename*=UTF-8''{Uri.EscapeDataString(document.DownloadFileName)}";
+    if (!download)
+    {
+        httpContext.Response.Headers.ContentDisposition = $"inline; filename*=UTF-8''{Uri.EscapeDataString(document.DownloadFileName)}";
+    }
 
     await engagementTrackingService.RecordResourceDownloadAsync(
         signedInEmail,
@@ -921,7 +935,9 @@ app.MapGet("/media/resources/{resourceDocumentId:guid}", async (
         httpContext.Request.Path.Value,
         httpContext.RequestAborted);
 
-    return Results.File(resourceStream.Content, resourceStream.ContentType, lastModified: resourceStream.LastModified ?? document.LastModified);
+    return Results.File(resourceStream.Content, resourceStream.ContentType,
+        fileDownloadName: download ? document.DownloadFileName : null,
+        lastModified: resourceStream.LastModified ?? document.LastModified);
 });
 
 app.MapGet("/media/resources/{resourceDocumentId:guid}/preview", async (

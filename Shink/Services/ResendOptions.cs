@@ -15,6 +15,7 @@ public sealed class ResendTemplateOptions
 {
     public AbandonedCartRecoveryTemplateOptions AbandonedCartRecovery { get; set; } = new();
     public string GratisAccountWelcomeTemplateId { get; set; } = "shink-gratis-rekening-welkom";
+    public string PromoGiftTemplateId { get; set; } = string.Empty;
     public ContactTemplateOptions Contact { get; set; } = new();
     public SubscriptionPaymentRecoveryTemplateOptions SubscriptionPaymentRecovery { get; set; } = new();
     public SubscriptionNotificationTemplateOptions SubscriptionNotifications { get; set; } = new();

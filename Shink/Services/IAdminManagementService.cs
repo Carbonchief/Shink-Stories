@@ -846,7 +846,8 @@ public sealed record AdminSubscriptionDiscountCodeRecord(
     string SourceSystem,
     int UsedCount,
     int GroupCodeCount,
-    IReadOnlyList<AdminSubscriptionDiscountCodeTierRecord> TierMappings);
+    IReadOnlyList<AdminSubscriptionDiscountCodeTierRecord> TierMappings,
+    Guid? GiftResourceDocumentId = null);
 
 public sealed record AdminDiscountUsePage(IReadOnlyList<AdminSubscriptionDiscountCodeUseRecord> Items, int Total);
 
@@ -888,7 +889,16 @@ public sealed record AdminSubscriptionDiscountCodeSaveRequest(
     bool OneUsePerUser,
     bool BypassPayment,
     bool IsActive,
-    IReadOnlyList<AdminSubscriptionDiscountCodeTierSaveItem> TierMappings);
+    IReadOnlyList<AdminSubscriptionDiscountCodeTierSaveItem> TierMappings,
+    Guid? GiftResourceDocumentId = null)
+{
+    internal const string GiftUnavailable = "Die gekose PDF is nie vir al die gekoppelde planne beskikbaar nie. Kies 'n ander PDF of verwyder die geskenk.";
+    internal const string GiftLookupFailed = "Kon nie die PDF nagaan nie. Probeer weer.";
+
+    // Each redemption grants one of the mapped plans, never their combined access.
+    internal static bool CanOpenGift(ResourceDocumentItem document, IEnumerable<string> tierCodes) =>
+        tierCodes.All(tier => document.IsAvailableFor([tier.Trim()]));
+}
 
 public sealed record AdminSubscriptionDiscountCodeTierSaveItem(
     string TierCode,

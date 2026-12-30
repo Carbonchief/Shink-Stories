@@ -1,7 +1,10 @@
 @using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Options
 @inject IAdminManagementService AdminManagementService
+@inject IResourceCatalogService ResourceCatalog
+@inject IOptions<ResendOptions> Resend
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ILogger<AdminSettingsPanel> Logger
 @inject ISnackbar Snackbar
@@ -251,6 +254,10 @@ else
                                 @onclick="() => OpenCodeDialog(context)">
                             @(string.IsNullOrWhiteSpace(context.Code) ? "-" : context.Code)
                         </button>
+                        @if (context.GiftResourceDocumentId.HasValue)
+                        {
+                            <i class="fa-solid fa-gift admin-gift-icon" role="img" aria-label="@GiftLabel" title="@GiftLabel"></i>
+                        }
                     </MudTd>
                     <MudTd DataLabel="@T("Intekeningsoorte", "Subscription types")">
                         @string.Join(", ", context.TierMappings.Select(mapping => tierNames.GetValueOrDefault(mapping.TierCode, mapping.TierName)))
@@ -292,7 +299,7 @@ else
                                            Color="Color.Primary"
                                            ButtonType="ButtonType.Button"
                                            OnClick="SaveCodeAsync"
-                                           Disabled="@IsSavingCode"
+                                           Disabled="@(IsSavingCode || !GiftEligible)"
                                            aria-label='@T("Stoor kode", "Save code")'
                                            title='@T("Stoor kode", "Save code")'>
                                     <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
@@ -474,6 +481,97 @@ else
                             </div>
                         </details>
 
+                        <details class="admin-code-section-disclosure admin-code-gift" open @key="DiscountCodeEditor">
+                            <summary class="admin-code-section-summary">
+                                <span class="admin-code-section-title">
+                                    <i class="fa-solid fa-chevron-right admin-code-section-caret" aria-hidden="true"></i>
+                                    <span>@T("Geskenk per e-pos", "Email a gift")</span>
+                                </span>
+                                <span class="admin-code-section-meta">
+                                    @(DiscountCodeEditor.GiftResourceDocumentId is null ? T("Opsioneel", "Optional") : T("PDF gekies", "PDF selected"))
+                                </span>
+                            </summary>
+                            <div class="admin-code-section-body">
+                                <p>@T("Ná suksesvolle gebruik van dié kode kry die intekenaar ’n aparte e-pos met die aflaaiskakel. Elke rekening kry die geskenk net een keer per kode.",
+                                      "When someone redeems this code, they get a separate email with the PDF download link. Each account gets one gift per code.")</p>
+                                @if (!DiscountCodeEditor.IsGroupCode && SelectedParentCodeSubcodes.Count > 0)
+                                {
+                                    <p>@T("Kies 'n geskenk vir elke subkode afsonderlik.", "Choose a gift separately for each subcode.")</p>
+                                }
+                                @if (LoadingGifts)
+                                {
+                                    <p role="status">@T("Laai PDF's…", "Loading PDFs…")</p>
+                                }
+                                else
+                                {
+                                    @if (Gifts.Count > 0)
+                                    {
+                                        <MudAutocomplete T="GiftOption" Value="SelectedGift" ValueChanged="SelectGift"
+                                                         SearchFunc="SearchGiftsAsync" ToStringFunc="@(item => item?.Document.Title ?? string.Empty)"
+                                                         Label="@T("Soek 'n PDF", "Find a PDF")"
+                                                         Placeholder="@T("Titel, lêernaam of kategorie", "Title, filename or category")"
+                                                         HelperText="@T("Slegs PDF's wat op elke gekoppelde plan beskikbaar is, word gewys.", "Only PDFs available to every linked plan are shown.")"
+                                                         Variant="Variant.Outlined" Strict="false" MaxItems="20" Disabled="@IsSavingCode">
+                                            <ItemTemplate Context="gift">
+                                                <div class="admin-gift-option">
+                                                    <strong>@gift.Document.Title</strong>
+                                                    <span>@gift.Category · @gift.Document.FileName</span>
+                                                </div>
+                                            </ItemTemplate>
+                                            <NoItemsTemplate>
+                                                <div class="admin-gift-empty">@T("Geen PDF vir dié soektog en planne nie.", "No matching PDF for these plans.")</div>
+                                            </NoItemsTemplate>
+                                            <MoreItemsTemplate>
+                                                <div class="admin-gift-empty">@T("Tik verder om die lys te verkort.", "Keep typing to narrow the list.")</div>
+                                            </MoreItemsTemplate>
+                                        </MudAutocomplete>
+                                    }
+                                    @if (Gifts.Count == 0 || (DiscountCodeEditor.GiftResourceDocumentId.HasValue && SelectedGift is null))
+                                    {
+                                        <div class="admin-gift-row">
+                                            <span role="status">@(GiftLoadFailed
+                                                ? T("Kon nie die PDF's laai nie.", "Could not load PDFs.")
+                                                : DiscountCodeEditor.GiftResourceDocumentId.HasValue
+                                                    ? T("Die gekose PDF is nie beskikbaar nie.", "The selected PDF is unavailable.")
+                                                    : T("Geen aktiewe PDF's beskikbaar nie.", "No enabled PDFs available."))</span>
+                                            <MudButton OnClick="LoadGiftsAsync" Variant="Variant.Outlined">@T("Probeer weer", "Retry")</MudButton>
+                                        </div>
+                                    }
+                                    @if (DiscountCodeEditor.GiftResourceDocumentId.HasValue)
+                                    {
+                                        <div class="admin-gift-row admin-gift-selection">
+                                            <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+                                            <div>
+                                                @if (SelectedGift is { } selected)
+                                                {
+                                                    <strong>@selected.Document.FileName</strong>
+                                                    <p>@selected.Category · @selected.Document.FormatFileSize()</p>
+                                                }
+                                                else
+                                                {
+                                                    <strong>@T("Huidige geskenk", "Current gift")</strong>
+                                                }
+                                            </div>
+                                            <MudButton Variant="Variant.Text" Disabled="@IsSavingCode" OnClick="RemoveGift">
+                                                @T("Verwyder geskenk", "Remove gift")
+                                            </MudButton>
+                                        </div>
+                                        @if (SelectedGift is not null && !GiftEligible)
+                                        {
+                                            <p class="admin-gift-warning" role="alert">@GiftUnavailableMessage</p>
+                                        }
+                                        @if (GiftEligible && string.IsNullOrWhiteSpace(Resend.Value.Templates.PromoGiftTemplateId))
+                                        {
+                                            <p class="admin-gift-warning" role="status">
+                                                @T("Jy kan die geskenk stoor. E-posse wag totdat die Resend-sjabloon opgestel is.",
+                                                   "You can save the gift. Emails will wait until the Resend template is configured.")
+                                            </p>
+                                        }
+                                    }
+                                }
+                            </div>
+                        </details>
+
                         @if (SelectedParentCode is not null)
                         {
                             <details class="admin-code-section-disclosure">
@@ -526,7 +624,13 @@ else
                                             <MudTh />
                                         </HeaderContent>
                                         <RowTemplate>
-                                            <MudTd DataLabel="@T("Kode", "Code")">@context.Code</MudTd>
+                                            <MudTd DataLabel="@T("Kode", "Code")">
+                                                @context.Code
+                                                @if (context.GiftResourceDocumentId.HasValue)
+                                                {
+                                                    <i class="fa-solid fa-gift admin-gift-icon" role="img" aria-label="@GiftLabel" title="@GiftLabel"></i>
+                                                }
+                                            </MudTd>
                                             <MudTd DataLabel="@T("Intekeningsoorte", "Subscription types")">
                                                 @string.Join(", ", context.TierMappings.Select(mapping => tierNames.GetValueOrDefault(mapping.TierCode, mapping.TierName)))
                                             </MudTd>
@@ -641,7 +745,7 @@ else
                                    Color="Color.Primary"
                                    ButtonType="ButtonType.Button"
                                    OnClick="SaveCodeAsync"
-                                   Disabled="@IsSavingCode"
+                                   Disabled="@(IsSavingCode || !GiftEligible)"
                                    aria-label='@T("Stoor kode", "Save code")'
                                    title='@T("Stoor kode", "Save code")'>
                             <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
@@ -1014,12 +1118,84 @@ else
         }
     }
 
-    private void StartNewCode()
+    private sealed record GiftOption(ResourceDocumentItem Document, string Category)
+    {
+        public StoryExtraSearch Search { get; } = new(Document.Title, Document.FileName, Category);
+    }
+
+    private IReadOnlyList<GiftOption> Gifts = [];
+    private string GiftLabel => T("PDF-geskenk gekoppel", "PDF gift linked");
+    private bool LoadingGifts;
+    private bool GiftLoadFailed;
+    private GiftOption? SelectedGift => DiscountCodeEditor?.GiftResourceDocumentId is Guid id
+        ? Gifts.FirstOrDefault(gift => gift.Document.ResourceDocumentId == id)
+        : null;
+    private string[] GiftPlanCodes => DiscountCodeEditor?.TierMappings.Select(plan => plan.TierCode)
+        .Where(code => !string.IsNullOrWhiteSpace(code)).ToArray() ?? [];
+    private bool GiftEligible => DiscountCodeEditor?.GiftResourceDocumentId is null ||
+        (!LoadingGifts && SelectedGift is { } gift &&
+            AdminSubscriptionDiscountCodeSaveRequest.CanOpenGift(gift.Document, GiftPlanCodes));
+    private string GiftUnavailableMessage => T(AdminSubscriptionDiscountCodeSaveRequest.GiftUnavailable,
+        "The selected PDF is unavailable to one or more linked plans. Choose another PDF or remove the gift.");
+
+    private async Task LoadGiftsAsync()
+    {
+        if (LoadingGifts) return;
+        LoadingGifts = true;
+        GiftLoadFailed = false;
+        try
+        {
+            var catalog = await ResourceCatalog.GetResourceTypesAsync();
+            Gifts = catalog.SelectMany(category => category.Documents
+                    .Where(doc => doc.ResourceDocumentId != Guid.Empty && doc.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                    .Select(doc => new GiftOption(doc, category.Name)))
+                .ToArray();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load PDF options for discount codes.");
+            Gifts = [];
+            GiftLoadFailed = true;
+        }
+        finally
+        {
+            LoadingGifts = false;
+        }
+    }
+
+    private Task<IEnumerable<GiftOption>> SearchGiftsAsync(string? text, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var terms = StoryExtraSearch.Words(text);
+        var plans = GiftPlanCodes;
+        return Task.FromResult(Gifts
+            .Select(gift => (Gift: gift, Rank: gift.Search.SearchRank(terms)))
+            .Where(match => match.Rank >= 0 && AdminSubscriptionDiscountCodeSaveRequest.CanOpenGift(match.Gift.Document, plans))
+            .OrderByDescending(match => match.Rank)
+            .ThenBy(match => match.Gift.Document.Title, StringComparer.CurrentCultureIgnoreCase)
+            .Select(match => match.Gift));
+    }
+
+    private void SelectGift(GiftOption? gift)
+    {
+        // Typing, clearing the search text or reloading the catalogue must not remove a saved gift.
+        if (DiscountCodeEditor is not null && gift is not null)
+            DiscountCodeEditor.GiftResourceDocumentId = gift.Document.ResourceDocumentId;
+    }
+
+    private void RemoveGift()
+    {
+        if (DiscountCodeEditor is not null)
+            DiscountCodeEditor.GiftResourceDocumentId = null;
+    }
+
+    private async Task StartNewCode()
     {
         ClearMessages();
         SelectedParentCodeId = null;
         DiscountCodeEditor = EditableDiscountCode.NewParent();
         IsCodeDialogOpen = true;
+        await LoadGiftsAsync();
     }
 
     private async Task OpenCodeDialog(AdminSubscriptionDiscountCodeRecord code)
@@ -1029,7 +1205,7 @@ else
         DiscountCodeEditor = EditableDiscountCode.From(code);
         IsCodeDialogOpen = true;
         HistoryCodeId = null;
-        await LoadSubcodeUsersAsync(code.DiscountCodeId);
+        await Task.WhenAll(LoadSubcodeUsersAsync(code.DiscountCodeId), LoadGiftsAsync());
     }
 
     private async Task LoadSubcodeUsersAsync(Guid parentId)
@@ -1159,6 +1335,7 @@ else
 
     private async Task SaveCodeAsync()
     {
+        if (IsSavingCode || !GiftEligible) return;
         var effectiveAdminEmail = await ResolveAdminEmailAsync();
         if (string.IsNullOrWhiteSpace(effectiveAdminEmail) || DiscountCodeEditor is null)
         {
@@ -1208,7 +1385,8 @@ else
                         0,
                         0,
                         tier.ExpirationNumber,
-                        string.IsNullOrWhiteSpace(tier.ExpirationPeriod) ? null : tier.ExpirationPeriod)).ToArray()));
+                        string.IsNullOrWhiteSpace(tier.ExpirationPeriod) ? null : tier.ExpirationPeriod)).ToArray(),
+                    DiscountCodeEditor.GiftResourceDocumentId));
 
             if (result.IsSuccess)
             {
@@ -1233,7 +1411,14 @@ else
             }
             else
             {
-                SetError(result.ErrorMessage ?? T("Kon nie kode nou stoor nie.", "Could not save the code right now."));
+                SetError(result.ErrorMessage switch
+                {
+                    AdminSubscriptionDiscountCodeSaveRequest.GiftUnavailable => GiftUnavailableMessage,
+                    AdminSubscriptionDiscountCodeSaveRequest.GiftLookupFailed =>
+                        T(AdminSubscriptionDiscountCodeSaveRequest.GiftLookupFailed, "Could not verify the PDF. Try again."),
+                    _ => result.ErrorMessage ?? T("Kon nie kode nou stoor nie.", "Could not save the code right now.")
+                });
+                Snackbar.Add(ErrorMessage!, Severity.Error);
             }
         }
         finally
@@ -1305,6 +1490,7 @@ else
     private sealed class EditableDiscountCode
     {
         public Guid? DiscountCodeId { get; set; }
+        public Guid? GiftResourceDocumentId { get; set; }
         public string Code { get; set; } = string.Empty;
         public string? DisplayName { get; set; }
         public string? Description { get; set; }
@@ -1342,6 +1528,7 @@ else
         public static EditableDiscountCode From(AdminSubscriptionDiscountCodeRecord row) => new()
         {
             DiscountCodeId = row.DiscountCodeId,
+            GiftResourceDocumentId = row.GiftResourceDocumentId,
             Code = row.Code,
             DisplayName = row.DisplayName,
             Description = row.Description,

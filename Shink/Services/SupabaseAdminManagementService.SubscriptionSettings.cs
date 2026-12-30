@@ -101,7 +101,8 @@ public sealed partial class SupabaseAdminManagementService
                     NormalizeOptionalText(row.SourceSystem, 40) ?? "shink_app",
                     countsTask.Result.GetValueOrDefault(row.DiscountCodeId),
                     groupCodeCounts.GetValueOrDefault(row.DiscountCodeId),
-                    tierRowsByCode.GetValueOrDefault(row.DiscountCodeId) ?? []);
+                    tierRowsByCode.GetValueOrDefault(row.DiscountCodeId) ?? [],
+                    row.GiftResourceDocumentId);
             })
             .OrderBy(row => row.IsGroupCode)
             .ThenBy(row => row.ParentCode, StringComparer.OrdinalIgnoreCase)
@@ -346,6 +347,13 @@ public sealed partial class SupabaseAdminManagementService
             discountPaymentCount = null;
         }
 
+        if (request.GiftResourceDocumentId is Guid giftId)
+        {
+            var error = await ValidateDiscountGiftAsync(giftId, tierMappings, cancellationToken);
+            if (error is not null)
+                return new AdminOperationResult(false, error);
+        }
+
         Guid discountCodeId;
         if (request.DiscountCodeId is Guid existingId && existingId != Guid.Empty)
         {
@@ -362,6 +370,7 @@ public sealed partial class SupabaseAdminManagementService
                     description = NormalizeOptionalText(request.Description, 1000),
                     is_group_code = request.IsGroupCode,
                     parent_discount_code_id = request.ParentDiscountCodeId,
+                    gift_resource_document_id = request.GiftResourceDocumentId,
                     starts_at = request.StartsAt?.UtcDateTime,
                     expires_at = request.ExpiresAt?.UtcDateTime,
                     max_uses = request.MaxUses,
@@ -401,6 +410,7 @@ public sealed partial class SupabaseAdminManagementService
                         description = NormalizeOptionalText(request.Description, 1000),
                         is_group_code = request.IsGroupCode,
                         parent_discount_code_id = request.ParentDiscountCodeId,
+                        gift_resource_document_id = request.GiftResourceDocumentId,
                         starts_at = request.StartsAt?.UtcDateTime,
                         expires_at = request.ExpiresAt?.UtcDateTime,
                         max_uses = request.MaxUses,
@@ -491,6 +501,36 @@ public sealed partial class SupabaseAdminManagementService
         return new AdminOperationResult(false, "Kon nie kode se intekeningsoorte nou stoor nie.");
     }
 
+    private async Task<string?> ValidateDiscountGiftAsync(
+        Guid giftId, IReadOnlyList<AdminSubscriptionDiscountCodeTierSaveItem> mappings, CancellationToken cancellationToken)
+    {
+        if (_resourceCatalogService is null)
+            return AdminSubscriptionDiscountCodeSaveRequest.GiftLookupFailed;
+
+        try
+        {
+            var catalog = await _resourceCatalogService.GetResourceTypesAsync(cancellationToken);
+            var document = catalog.SelectMany(type => type.Documents).FirstOrDefault(doc => doc.ResourceDocumentId == giftId);
+            if (document is null || giftId == Guid.Empty)
+                return AdminSubscriptionDiscountCodeSaveRequest.GiftUnavailable;
+
+            // The list can be cached. Check that the file and its category are still enabled
+            // and use the current access requirement before changing the code or its plans.
+            var download = await _resourceCatalogService.GetDocumentDownloadAsync(giftId, cancellationToken);
+            if (download is null || !download.DownloadFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(download.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase) ||
+                !AdminSubscriptionDiscountCodeSaveRequest.CanOpenGift(
+                    document with { RequiredTierCode = download.RequiredTierCode }, mappings.Select(mapping => mapping.TierCode)))
+                return AdminSubscriptionDiscountCodeSaveRequest.GiftUnavailable;
+            return null;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Could not validate gift PDF {ResourceDocumentId} for discount code.", giftId);
+            return AdminSubscriptionDiscountCodeSaveRequest.GiftLookupFailed;
+        }
+    }
+
     public async Task<AdminOperationResult> ImportWordPressSubscriptionDiscountCodesAsync(
         string? adminEmail,
         CancellationToken cancellationToken = default)
@@ -538,7 +578,7 @@ public sealed partial class SupabaseAdminManagementService
         var uri = new Uri(
             baseUri,
             "rest/v1/subscription_discount_codes" +
-            "?select=discount_code_id,code,display_name,description,is_group_code,parent_discount_code_id,starts_at,expires_at,max_uses,one_use_per_user,bypass_payment,discount_kind,discount_percent,discount_duration,discount_payment_count,is_active,source_system" +
+            "?select=discount_code_id,code,display_name,description,is_group_code,parent_discount_code_id,gift_resource_document_id,starts_at,expires_at,max_uses,one_use_per_user,bypass_payment,discount_kind,discount_percent,discount_duration,discount_payment_count,is_active,source_system" +
             "&order=is_group_code.asc,code.asc,discount_code_id.asc");
         return await FetchRowsPagedAsync<SubscriptionDiscountCodeRow>(uri, apiKey, int.MaxValue, cancellationToken, throwOnFailure: true);
     }
@@ -715,6 +755,9 @@ public sealed partial class SupabaseAdminManagementService
 
         [JsonPropertyName("parent_discount_code_id")]
         public Guid? ParentDiscountCodeId { get; set; }
+
+        [JsonPropertyName("gift_resource_document_id")]
+        public Guid? GiftResourceDocumentId { get; set; }
 
         [JsonPropertyName("starts_at")]
         public DateTimeOffset? StartsAt { get; set; }

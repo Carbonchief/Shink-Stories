@@ -1060,7 +1060,8 @@ public partial class SupabaseAdminManagementSelfServiceTests
     private static SupabaseAdminManagementService CreateService(
         HttpMessageHandler handler,
         ISubscriptionPaymentRecoveryEmailService? subscriptionPaymentRecoveryEmailService = null,
-        IMemoryCache? memoryCache = null, IConfiguration? postHogConfiguration = null)
+        IMemoryCache? memoryCache = null, IConfiguration? postHogConfiguration = null,
+        IResourceCatalogService? resourceCatalogService = null)
     {
         var httpClient = new HttpClient(handler)
         {
@@ -1113,7 +1114,7 @@ public partial class SupabaseAdminManagementSelfServiceTests
             new PostHogAdminAnalytics(httpClient, postHogConfiguration ?? new ConfigurationBuilder().Build(), new HostingEnvironment(), memoryCache,
                 NullLogger<PostHogAdminAnalytics>.Instance),
             new SupabaseStoreProductCatalogService(httpClient, supabaseOptions, memoryCache, NullLogger<SupabaseStoreProductCatalogService>.Instance),
-            NullLogger<SupabaseAdminManagementService>.Instance);
+            NullLogger<SupabaseAdminManagementService>.Instance, resourceCatalogService);
     }
 
     private static bool IsSupabaseGet(HttpRequestMessage request, string path) =>

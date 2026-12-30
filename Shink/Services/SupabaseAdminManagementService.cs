@@ -27,7 +27,8 @@ public sealed partial class SupabaseAdminManagementService(
     PayFastCheckoutService payFastCheckoutService,
     PostHogAdminAnalytics postHogAdminAnalytics,
     IStoreProductCatalogService storeProductCatalog,
-    ILogger<SupabaseAdminManagementService> logger) : IAdminManagementService
+    ILogger<SupabaseAdminManagementService> logger,
+    IResourceCatalogService? resourceCatalogService = null) : IAdminManagementService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string StoryCatalogSnapshotCacheKey = "stories:catalog:v2";
@@ -44,6 +45,7 @@ public sealed partial class SupabaseAdminManagementService(
     private readonly ISubscriptionPaymentRecoveryEmailService _subscriptionPaymentRecoveryEmailService = subscriptionPaymentRecoveryEmailService;
     private readonly PaystackCheckoutService _paystackCheckoutService = paystackCheckoutService;
     private readonly PayFastCheckoutService _payFastCheckoutService = payFastCheckoutService;
+    private readonly IResourceCatalogService? _resourceCatalogService = resourceCatalogService;
     private readonly ILogger<SupabaseAdminManagementService> _logger = logger;
 
     public async Task<bool> IsAdminAsync(string? email, CancellationToken cancellationToken = default)
