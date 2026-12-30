@@ -1,0 +1,56 @@
+.trend-card { --muted:#b5c8da; --accent:#87ead3; min-width:0; max-width:100%; padding:24px; background:#162330; color:#eef5fc; border:1px solid #334859; border-radius:16px; box-shadow:0 8px 24px #06111e22; font-variant-numeric:tabular-nums; }
+header,.paging,.dates { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:space-between; }
+h4 { margin:0 0 4px; font-size:1.125rem; font-weight:650; text-wrap:balance; }
+small,p,.legend span { color:var(--muted); font-size:.875rem; }
+p { max-width:78ch; line-height:1.6; margin-top:12px; }
+button,summary { color:var(--accent); cursor:pointer; font-weight:600; }
+.paging button,.reset { border:1px solid #486074; padding:8px 16px; min-height:40px; border-radius:8px; background:#1d3040; }
+button:disabled { color:#95a7b9; background:transparent; border-color:#334859; cursor:default; }
+button:enabled:hover { background-color:#284254; }
+:is(button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.highlights,.legend { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.highlights { margin:24px 0 32px; }
+.highlights>div { display:flex; flex-direction:column; justify-content:space-between; gap:4px; }
+.highlights strong { font-size:clamp(1.1rem,2vw,1.6rem); font-weight:600; line-height:1.25; }
+.highlights>div:first-child strong { color:var(--accent); }
+.chart { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; font-size:.76rem; color:var(--muted); }
+.axis { display:flex; flex-direction:column; justify-content:space-between; margin:-.55rem 0; text-align:right; }
+.dates { grid-column:2; }
+.plot { display:flex; position:relative; height:clamp(160px,22vw,240px); background:linear-gradient(#344758 1px,transparent 1px) 0 0/100% 25%; border-bottom:1px solid #435a70; }
+.plot svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.day { flex:1; display:flex; position:relative; min-width:0; flex-direction:column-reverse; justify-content:flex-start; align-items:center; padding:0; border:0; background:transparent; }
+.day i { display:block; width:76%; max-width:56px; pointer-events:none; }
+.day i:last-child { border-radius:3px 3px 0 0; }
+.day:enabled:hover,.day[aria-pressed=true] { background:#94dafa20; box-shadow:0 2px var(--accent); }
+.plot .day .dot { position:absolute; border-radius:50%; width:9px; height:9px; transform:translateY(50%); background:#83e4d2; opacity:0; }
+.day:is(:hover,:focus-visible,[aria-pressed=true],:last-child) .dot { opacity:1; }
+.readout { margin-top:16px; }
+.legend { grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); margin-top:12px; }
+.legend span { display:flex; align-items:center; gap:8px; }
+.legend i { width:10px; height:10px; flex:none; border-radius:3px; }
+.legend strong { display:block; margin:4px 0 0 18px; }
+details { margin-top:20px; border-top:1px solid #334859; }
+summary { padding-top:16px; }
+.scroll { overflow:auto; max-height:360px; }
+table { width:100%; border-collapse:separate; border-spacing:0; }
+th,td { padding:12px; text-align:right; white-space:nowrap; border-bottom:1px solid #334859; }
+th { background:#1d3040; position:sticky; }
+thead th { top:0; z-index:1; }
+th:first-child { text-align:left; left:0; }
+thead th:first-child { z-index:2; }
+tbody tr:hover { background:#203747; }
+@media(max-width:660px) {
+    .trend-card { padding:16px; }
+    .highlights,.legend { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .highlights>div:first-child { grid-column:1/-1; }
+    .highlights>div:first-child strong { font-size:1.6rem; }
+    .legend strong { margin-left:0; font-size:.88rem; }
+    .legend span,small { font-size:.8rem; }
+    .chart { gap:8px; font-size:.68rem; }
+    .plot { height:176px; }
+    .dates span:nth-child(3):not(:last-child) { display:none; }
+    .paging { margin-top:8px; }
+}
+.day-picker { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.day-picker select { background:#1d3040; color:#eef5fc; border:1px solid #486074; border-radius:8px; padding:8px; min-height:40px; font:inherit; cursor:pointer; }
+.day-picker select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

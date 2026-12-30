@@ -1373,11 +1373,11 @@ public class AdminAnalyticsSourceTests
     [TestMethod]
     public void RevenueAnalyticsCurrentPeriodsUseCalendarBoundaries()
     {
-        var now = DateTimeOffset.Now;
-        var todayStart = new DateTimeOffset(DateTime.Now.Date);
-        var currentWeekStart = new DateTimeOffset(GetStartOfWeek(DateTime.Now.Date));
-        var currentMonthStart = new DateTimeOffset(new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1));
-        var currentYearStart = new DateTimeOffset(new DateTime(DateTime.Now.Year, 1, 1));
+        var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(2));
+        var todayStart = new DateTimeOffset(now.Date, now.Offset);
+        var currentWeekStart = new DateTimeOffset(GetStartOfWeek(now.Date), now.Offset);
+        var currentMonthStart = new DateTimeOffset(new DateTime(now.Year, now.Month, 1), now.Offset);
+        var currentYearStart = new DateTimeOffset(new DateTime(now.Year, 1, 1), now.Offset);
         var saleDates = new[]
         {
             todayStart,

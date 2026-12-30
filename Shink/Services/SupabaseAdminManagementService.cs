@@ -4454,6 +4454,7 @@ public sealed partial class SupabaseAdminManagementService(
             var recoveredDates = recovered.Select(detail => (detail.SubscriberId, detail.RecoveredAt)).ToHashSet();
             report = report with
             {
+                PaidHistory = PaidHistory(subscriptions),
                 MembershipStats = BuildMembershipStatsMetrics(subscriptions, paystackSubscriptionCreateIdentifiers, revenueEvents),
                 MembershipTrend = BuildMembershipTrendMetrics(subscriptions, paystackSubscriptionCreateIdentifiers, revenueEvents),
                 ActiveMembersPerLevel = BuildTierDistributionMetrics(subscriptions, tierDetails),
@@ -5574,8 +5575,9 @@ public sealed partial class SupabaseAdminManagementService(
         IEnumerable<SubscriberSaleMetricCandidate> eligibleSales,
         SubscriberPeriod period)
     {
+        var now = AdminSubscriptionAnalytics.Local(DateTimeOffset.UtcNow);
         var matchingSales = eligibleSales
-            .Where(item => IsInLocalPeriod(item.SubscribedAt, period))
+            .Where(item => item.SubscribedAt is { } time && InCalendarPeriod(AdminSubscriptionAnalytics.Local(time), now, period))
             .ToArray();
 
         return new AdminSalesRevenueMetric(
@@ -6162,8 +6164,12 @@ public sealed partial class SupabaseAdminManagementService(
             return true;
         }
 
-        var localValue = value.Value.ToLocalTime().DateTime;
-        var nowLocal = DateTime.Now;
+        return InCalendarPeriod(value.Value.ToLocalTime().DateTime, DateTime.Now, period);
+    }
+
+    private static bool InCalendarPeriod(DateTime localValue, DateTime nowLocal, SubscriberPeriod period)
+    {
+        if (period == SubscriberPeriod.AllTime) return true;
         var start = period switch
         {
             SubscriberPeriod.Today => nowLocal.Date,

@@ -8,7 +8,7 @@ namespace Shink.Tests;
 public partial class SupabaseAdminManagementSelfServiceTests
 {
     [TestMethod]
-    public async Task SiteVisitorsChecksAccessEvenOnCacheHitsAndRefreshesBothQueries()
+    public async Task SiteVisitorsChecksAccessEvenOnCacheHitsAndRefreshesAllQueries()
     {
         bool authorized = true;
         var reads = 0;
@@ -29,6 +29,11 @@ public partial class SupabaseAdminManagementSelfServiceTests
             StringAssert.Contains(sql, "2026-10-31 22:00:00");
             StringAssert.Contains(sql, "2026-11-30 22:00:00");
             StringAssert.Contains(sql, "production_qa");
+            if (body.RootElement.GetProperty("name").GetString() == "Admin visitor membership")
+            {
+                StringAssert.Contains(sql, "GROUP BY person_id");
+                return JsonResponse("""{"results":[]}""");
+            }
             return JsonResponse(body.RootElement.GetProperty("name").GetString() == "Admin website traffic"
                 ? """{"results":[["total","all",2,3],["page","/",2,3],["date","2026-11-01",2,3]]}"""
                 : """{"results":[["total","all",2,1,0,0,1],["landing","/",2,1,0,0,1]]}""");
@@ -40,11 +45,12 @@ public partial class SupabaseAdminManagementSelfServiceTests
         Assert.AreEqual(new SiteTraffic(2, 3), result.Trend[from]);
         Assert.AreEqual(new SiteVisitOutcomes(2, 1, 0, 0, 1), result.Landings["/"]);
         Assert.AreSame(result, await service.GetSiteVisitorsAsync("admin@example.com", from, through));
-        Assert.AreEqual(2, reads);
+        Assert.AreEqual(new VisitorMembership(0, 0, 2), result.Membership);
+        Assert.AreEqual(3, reads);
         await service.GetSiteVisitorsAsync("admin@example.com", from, through, forceRefresh: true);
         authorized = false;
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => service.GetSiteVisitorsAsync("admin@example.com", from, through));
-        Assert.AreEqual(4, reads);
+        Assert.AreEqual(6, reads);
     }
 
     [TestMethod]

@@ -83,7 +83,7 @@ public sealed class AdminMobileRevenueTests
     }
 
     private static AdminSalesRevenueDetailRecord Sale(string provider, DateTime soldAt, decimal amount) =>
-        new(new DateTimeOffset(soldAt), amount, "parent@example.com", "all_stories_monthly", "Monthly", provider,
+        new(new DateTimeOffset(soldAt, TimeSpan.FromHours(2)), amount, "parent@example.com", "all_stories_monthly", "Monthly", provider,
             "shink_app", "receipt", "active", "subscriptions.billing_amount_zar");
 
     private static AdminSalesRevenueMetric Provider(object view, string provider) =>

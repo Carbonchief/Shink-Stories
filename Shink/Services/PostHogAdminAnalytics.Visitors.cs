@@ -8,7 +8,7 @@ public sealed record SiteTraffic(long Visitors, long Pageviews);
 public sealed record SiteVisitOutcomes(long Visits, long Browsed, long QuickExits, long Longer, long Untimed);
 public sealed record AdminSiteVisitorsReport(DateOnly From, DateOnly Through, SiteTraffic Traffic,
     IReadOnlyDictionary<DateOnly, SiteTraffic> Trend, IReadOnlyDictionary<string, SiteTraffic> Destinations, IReadOnlyDictionary<string, SiteTraffic> TopContent,
-    SiteVisitOutcomes Outcomes, IReadOnlyDictionary<string, SiteVisitOutcomes> Landings);
+    SiteVisitOutcomes Outcomes, IReadOnlyDictionary<string, SiteVisitOutcomes> Landings, VisitorMembership? Membership = null);
 
 public sealed partial class SupabaseAdminManagementService
 {
@@ -16,15 +16,22 @@ public sealed partial class SupabaseAdminManagementService
         bool forceRefresh = false, CancellationToken cancellationToken = default)
     {
         if (from > through) throw new ArgumentOutOfRangeException(nameof(through));
-        _ = await TryCreateAdminOperationContextAsync(adminEmail, cancellationToken, throwOnLookupFailure: true)
+        var context = await TryCreateAdminOperationContextAsync(adminEmail, cancellationToken, throwOnLookupFailure: true)
             ?? throw new UnauthorizedAccessException();
-        return await postHogAdminAnalytics.GetSiteVisitorsAsync(new(from, through), forceRefresh, cancellationToken);
+        return await postHogAdminAnalytics.GetSiteVisitorsAsync(new(from, through), forceRefresh, async (total, visitors) =>
+        {
+            if (visitors.Count == 0) return new VisitorMembership(0, 0, total);
+            var inputs = await ReadFinancialReportInputsAsync(context.BaseUri, context.ApiKey, null, cancellationToken);
+            return AdminSubscriptionAnalytics.Classify(total, visitors, GetReportSubscriberEmails(inputs.Subscribers),
+                PaidHistory(inputs.Subscriptions));
+        }, cancellationToken);
     }
 }
 
 public sealed partial class PostHogAdminAnalytics
 {
-    internal async Task<AdminSiteVisitorsReport?> GetSiteVisitorsAsync(AdminAnalyticsPeriod period, bool forceRefresh, CancellationToken token)
+    internal async Task<AdminSiteVisitorsReport?> GetSiteVisitorsAsync(AdminAnalyticsPeriod period, bool forceRefresh,
+        Func<long, List<(string Email, DateTimeOffset At)>, Task<VisitorMembership>> classify, CancellationToken token)
     {
         if (!IsConfigured) return null;
         if (!TryGetEndpoint(out var endpoint)) throw new InvalidOperationException("Invalid PostHog query configuration.");
@@ -34,7 +41,33 @@ public sealed partial class PostHogAdminAnalytics
         var traffic = QueryAsync(endpoint, "Admin website traffic", TrafficQuery(period), forceRefresh, token);
         var visits = QueryAsync(endpoint, "Admin website visit outcomes", VisitsQuery(period), forceRefresh, token);
         await Task.WhenAll(traffic, visits);
-        return cache.Set(key, ParseVisitors(period, await traffic, await visits), TimeSpan.FromMinutes(2));
+        var report = ParseVisitors(period, await traffic, await visits);
+        if (report.Traffic.Visitors > 0)
+        {
+            try
+            {
+                // Keep identifiers out of the cached report. Count each PostHog person once,
+                // using their most recent identified public pageview in this period.
+                var identified = new List<(string, DateTimeOffset)>();
+                const int size = ResultLimit - 1;
+                for (var offset = 0; offset < report.Traffic.Visitors; offset += size)
+                {
+                    var rows = await QueryAsync(endpoint, "Admin visitor membership", IdentifiedQuery(period, offset, size), forceRefresh, token);
+                    foreach (var row in rows)
+                    {
+                        if (row.Length != 2 || row[0].GetString() is not { } email) throw new JsonException();
+                        identified.Add((email, DateTimeOffset.FromUnixTimeSeconds(row[1].GetInt64())));
+                    }
+                    if (rows.Length < size) break;
+                }
+                report = report with { Membership = await classify(report.Traffic.Visitors, identified) };
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested)
+            {
+                logger.LogWarning("Visitor membership lookup failed ({Reason}).", ex.GetType().Name);
+            }
+        }
+        return cache.Set(key, report, TimeSpan.FromMinutes(2));
     }
 
     private const string PublicWeb = """
@@ -62,6 +95,18 @@ public sealed partial class PostHogAdminAnalytics
         """;
 
     private static string Utc(DateTime value) => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    internal static string IdentifiedQuery(AdminAnalyticsPeriod period, int offset, int size) => $"""
+        SELECT argMax(distinct_id, tuple(timestamp, uuid)), toUnixTimestamp(max(timestamp))
+        FROM (
+            SELECT person_id, distinct_id, timestamp, uuid,
+                lower(replaceRegexpOne(coalesce(toString(properties.$pathname), ''), '[?#].*$', '')) AS raw_path,
+                {PathExpression} AS page_path
+            FROM events WHERE timestamp >= toDateTime('{Utc(period.FromUtc)}','UTC')
+                AND timestamp < toDateTime('{Utc(period.ToExclusiveUtc)}','UTC')
+                AND event = '$pageview' AND {PublicWeb} AND position(distinct_id, '@') > 1
+        ) GROUP BY person_id ORDER BY person_id LIMIT {size} OFFSET {offset}
+        """;
 
     internal static string TrafficQuery(AdminAnalyticsPeriod period)
     {

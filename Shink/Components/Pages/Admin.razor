@@ -1717,6 +1717,7 @@
                                         }
                                     </div>
 
+                                    <AdminTrendPanel History="SubscriberReports.PaidHistory" LanguageCode="@CurrentLanguageCode" />
                                     <div class="admin-analytics-grid admin-subscriber-analytics-cards">
                                         <button type="button"
                                                 class="admin-analytics-card admin-revenue-drilldown-card @(IsSelectedSubscriberDrilldownPeriod("today") ? "is-selected" : null)"
@@ -2393,6 +2394,9 @@
                                         "Mobile subscriptions count once on their original purchase date, using the recorded plan amount before store fees. Store payouts and individual renewals are not available here.")
                                 </p>
 
+                                @{ var chartRange = GetRevenuePeriodBounds(SelectedRevenueDrilldownPeriod, AdminSubscriptionAnalytics.Local(DateTimeOffset.UtcNow)); }
+                                <AdminTrendPanel Sales="revenueDetails.Sales" From="chartRange.StartInclusive" Until="chartRange.EndExclusive"
+                                                 ProviderName="BuildRevenueProviderLabel" LanguageCode="@CurrentLanguageCode" />
                                 <section class="admin-revenue-mrr-grid" aria-label='@T("Herhalende inkomste", "Recurring revenue")'>
                                     <article class="admin-analytics-card admin-revenue-mrr-card">
                                         <div class="admin-analytics-label-row">
@@ -2578,7 +2582,7 @@
                                             </MudTh>
                                         </HeaderContent>
                                         <RowTemplate>
-                                            <MudTd DataLabel='@T("Datum", "Date")'>@FormatAdminDateTime(context.SoldAt)</MudTd>
+                                            <MudTd DataLabel='@T("Datum", "Date")'>@AdminSubscriptionAnalytics.Local(context.SoldAt).ToString("d MMM yyyy HH:mm", GetAdminCulture())</MudTd>
                                             <MudTd DataLabel='@T("Plan", "Plan")'>
                                                 <div class="admin-analytics-story-cell">
                                                     <strong>@context.TierName</strong>
@@ -2672,7 +2676,7 @@
 	                                            </MudTh>
 	                                        </HeaderContent>
 	                                        <RowTemplate>
-	                                            <MudTd DataLabel='@T("Herwin op", "Recovered at")'>@FormatAdminDateTime(context.RecoveredAt)</MudTd>
+	                                            <MudTd DataLabel='@T("Herwin op", "Recovered at")'>@AdminSubscriptionAnalytics.Local(context.RecoveredAt).ToString("d MMM yyyy HH:mm", GetAdminCulture())</MudTd>
 	                                            <MudTd DataLabel='@T("Rekening", "Account")'>
 	                                                <div class="admin-analytics-story-cell">
 	                                                    <strong>@context.Email</strong>
@@ -10625,7 +10629,7 @@
 
     private string GetCurrentPeriodRangeLabel(string periodKey)
     {
-        var today = DateTime.Now.Date;
+        var today = AdminSubscriptionAnalytics.Local(DateTimeOffset.UtcNow).Date;
         return periodKey switch
         {
             RevenuePeriodCurrentDay => today.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),

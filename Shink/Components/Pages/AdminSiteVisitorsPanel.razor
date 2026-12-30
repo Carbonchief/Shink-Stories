@@ -58,6 +58,35 @@
             </div>
 
             <article class="card">
+                <h4>@T("Besoekers volgens intekening", "Visitors by subscription")</h4>
+                @if (_report.Membership is { } split)
+                {
+                    var groups = new[] {
+                        (T("Betaalde plan", "Paid plan"), split.Paid),
+                        (T("Geen betaalde plan", "No paid plan"), split.Other),
+                        (T("Onbekend", "Unknown"), split.Unknown) };
+                    <div class="split-bar" aria-hidden="true">
+                        @foreach (var group in groups)
+                        {
+                            <i style="@BarWidth(group.Item2, _report.Traffic.Visitors)"></i>
+                        }
+                    </div>
+                    <div class="split-key">
+                        @foreach (var (label, count) in groups)
+                        {
+                            <div><span>@label</span><strong>@N(count)</strong><small>@Rate(count, _report.Traffic.Visitors)</small></div>
+                        }
+                    </div>
+                    <p>@T("Elke besoeker tel een keer volgens hul laaste geïdentifiseerde bladsybesoek. Onbekend sluit besoekers sonder ’n gekoppelde rekening in.",
+                          "Each visitor counts once at their last identified pageview. Unknown includes visitors we could not match to an account.")</p>
+                }
+                else
+                {
+                    <p>@T("Intekeningdata is tans nie beskikbaar nie.", "Subscription data is currently unavailable.")</p>
+                }
+            </article>
+
+            <article class="card">
                 <div class="card-head">
                     <h4>@(Monthly ? T("Verkeer per maand", "Monthly traffic") : T("Verkeer per dag", "Daily traffic"))</h4>
                     <select aria-label='@T("Grafiekmaatstaf", "Chart metric")' @bind="_metric">

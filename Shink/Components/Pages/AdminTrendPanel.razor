@@ -1,0 +1,179 @@
+@using Shink.Services
+@using System.Globalization
+<section class="trend-card" aria-label="@Heading">
+    <header>
+        <div><h4>@Heading</h4>
+            <small>@_start.ToString("dd MMM yyyy", Culture) – @_end.ToString("dd MMM yyyy", Culture) · SAST</small>
+        </div>
+        <div class="paging">
+            <button type="button" disabled="@(_start <= _first)" @onclick="() => Move(1)">@T("Vroeër", "Earlier")</button>
+            <button type="button" disabled="@(_page == 0)" @onclick="() => Move(-1)">@T("Later", "Later")</button>
+        </div>
+    </header>
+    @if (_series.Count == 0)
+    {
+        <p>@T("Geen verkope nie. Kies ’n ander tydperk.", "No sales for these dates. Try a different period.")</p>
+    }
+    else
+    {
+        var totals = Enumerable.Range(0, _days.Length).Select(i => _series.Sum(s => s.Data.GetValue(i))).ToArray();
+        var step = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, totals.Max()) / 4)));
+        var scale = Math.Max(4, 4 * step * Math.Ceiling(totals.Max() / (4 * step)));
+        var peak = Array.IndexOf(totals, totals.Max());
+        var focus = _selected ?? (_days.Length - 1);
+        var line = string.Join(" ", totals.Select((v,i) => FormattableString.Invariant($"{(i+.5)*600/_days.Length},{160-160*v/scale}")));
+        <div class="highlights">
+            <div><small>@(Sales is null ? T("Laaste dag", "Last day") : T("Totale inkomste", "Total revenue"))</small>
+                <strong>@Value(Sales is null ? totals[^1] : totals.Sum())</strong></div>
+            <div><small>@(Sales is null ? T("Netto verandering", "Net change") : T("Daaglikse gemiddeld", "Daily average"))</small>
+                <strong>@(Sales is null ? (totals[^1]-totals[0]).ToString("+#,0;-#,0;0", Culture) : Value(totals.Average()))</strong></div>
+            <div><small>@T("Hoogste", "Peak") · @_days[peak].ToString("d MMM", Culture)</small><strong>@Value(totals[peak])</strong></div>
+        </div>
+        <div class="chart">
+            <div class="axis">@for (var k=4; k>=0; k--) { <span>@((scale*k/4).ToString("#,0.##",Culture))</span> }</div>
+            <div class="plot">
+                @if (Sales is null && totals.Length > 1)
+                {
+                    <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
+                        <polygon points="@FormattableString.Invariant($"{300d / totals.Length} 160 {line} {600 - 300d / totals.Length} 160")" fill="#73dfc51a"/>
+                        <polyline points="@line" fill="none" stroke="#80e4cf" stroke-width="3" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                }
+                @for (var i=0; i<_days.Length; i++)
+                {
+                    var index = i;
+                    var description = $"{_days[i].ToString("dd MMM", Culture)} · {Value(totals[i])}";
+                    <button type="button" class="day" title="@description" aria-label="@description"
+                            aria-pressed="@(_selected == i ? "true" : "false")" @onclick="() => _selected = _selected == index ? null : index">
+                        @if (Sales is null && totals.Length > 1)
+                        {
+                            <i class="dot" style="bottom:@Percent(totals[i],scale)"></i>
+                        }
+                        else
+                        {
+                            @for (var j=0; j<_series.Count; j++)
+                            {
+                                <i style="height:@Percent(_series[j].Data.GetValue(i),scale);background:@ColorAt(j)"></i>
+                            }
+                        }
+                    </button>
+                }
+            </div>
+            <div class="dates">
+                @foreach (var i in new[] {0, _days.Length/3, 2*_days.Length/3, _days.Length-1}.Distinct())
+                {
+                    <span>@_days[i].ToString("d MMM",Culture)</span>
+                }
+            </div>
+        </div>
+        <div class="readout" aria-live="polite">
+            <div class="day-picker">
+                <select aria-label='@T("Kies ’n dag vir besonderhede", "Select a day for details")' @bind="_selected">
+                    <option value="">@T("Alle dae", "All days")</option>
+                    @for (var day=0; day<_days.Length; day++)
+                    {
+                        <option value="@day">@_days[day].ToString("d MMM yyyy",Culture)</option>
+                    }
+                </select>
+                @if (_selected.HasValue)
+                {
+                    <strong>@Value(totals[focus])</strong>
+                    <button class="reset" type="button" @onclick="() => _selected = null">@T("Herstel", "Reset")</button>
+                }
+                else
+                {
+                    <small>@T("Kies ’n dag vir besonderhede", "Select a day for details")</small>
+                }
+            </div>
+            @if (Sales is not null)
+            {
+                <div class="legend">
+                    @for (var j=0; j<_series.Count; j++)
+                    {
+                        var series = _series[j];
+                        <div><span><i style="background:@ColorAt(j)"></i>@series.Name</span>
+                            <strong>@Value(_selected.HasValue ? series.Data.GetValue(focus) : series.Data.Values.Sum())</strong></div>
+                    }
+                </div>
+            }
+        </div>
+        @if (Sales is null)
+        {
+            <p>@T("Unieke rekeninge op betaalde planne teen dagafsluiting, of tot nou vir vandag. Geskat uit die aangetekende begin-, kansellasie- en hernuwingsdatums.",
+                  "Unique paid-plan accounts at day end, or so far today. Estimated from recorded start, cancellation and renewal dates.")</p>
+        }
+        <details><summary>@T("Daaglikse syfers", "Daily figures")</summary>
+            <div class="scroll"><table>
+                <thead><tr><th>@T("Datum", "Date")</th>@foreach (var series in _series) { <th>@series.Name</th> }</tr></thead>
+                <tbody>
+                @for (var i = _days.Length - 1; i >= 0; i--)
+                {
+                    <tr><th scope="row">@_days[i].ToString("dd MMM yyyy", Culture)</th>
+                    @foreach (var series in _series)
+                    {
+                        <td>@(Sales is null ? series.Data.GetValue(i).ToString("N0", Culture) : "R " + series.Data.GetValue(i).ToString("N2", Culture))</td>
+                    }</tr>
+                }
+                </tbody>
+            </table></div>
+        </details>
+    }
+</section>
+@code {
+    [Parameter] public IReadOnlyList<PaidAccessPeriod>? History { get; set; }
+    [Parameter] public IReadOnlyList<AdminSalesRevenueDetailRecord>? Sales { get; set; }
+    [Parameter] public DateTime? From { get; set; }
+    [Parameter] public DateTime? Until { get; set; }
+    [Parameter] public Func<string, string>? ProviderName { get; set; }
+    [Parameter] public string LanguageCode { get; set; } = "af";
+    private string T(string af, string en) => LanguageCode == "en" ? en : af;
+    private CultureInfo Culture => CultureInfo.GetCultureInfo(LanguageCode == "en" ? "en-ZA" : "af-ZA");
+    private string Heading => Sales is null ? T("Aktiewe betalende intekenaars", "Active paid subscribers")
+        : T("Daaglikse inkomste per verskaffer (R)", "Daily revenue by provider (R)");
+    private DateTime _first, _last, _start, _end;
+    private DateTime[] _days = [];
+    private int? _selected;
+    private static readonly string[] Colors = ["#77dec8", "#8ab7ff", "#f6c477", "#bd9bfa", "#fa9999", "#87d6ef"];
+    private static string ColorAt(int index) => Colors[index % Colors.Length];
+    private static string Percent(double value, double scale) => FormattableString.Invariant($"{100 * value / scale:0.###}%");
+    private string Value(double amount) => Sales is null ? amount.ToString("N0",Culture) : "R " + amount.ToString("N2",Culture);
+    private List<ChartSeries<double>> _series = [];
+    private int _page;
+    private (object? Data, DateTime? From, DateTime? End, string Language, DateTime Today) _key;
+
+    protected override void OnParametersSet()
+    {
+        var today = AdminSubscriptionAnalytics.Local(DateTimeOffset.UtcNow).Date;
+        var key = ((object?)Sales ?? History, From, Until?.Date, LanguageCode, today);
+        if (_key == key) return;
+        _key = key;
+        _last = Until?.AddTicks(-1).Date ?? today;
+        _first = From?.Date ?? (Sales is null
+            ? History!.Select(x => AdminSubscriptionAnalytics.Local(x.Start).Date).DefaultIfEmpty(today).Min()
+            : Sales.Select(x => AdminSubscriptionAnalytics.Local(x.SoldAt).Date).DefaultIfEmpty(_last).Min());
+        if (_first > _last) _first = _last;
+        _page = 0;
+        Move(0);
+    }
+
+    private void Move(int delta)
+    {
+        _page += delta;
+        _end = _last.AddDays(-30 * _page);
+        _start = _end - _first < TimeSpan.FromDays(30) ? _first : _end.AddDays(-29);
+        _days = Enumerable.Range(0, (_end - _start).Days + 1).Select(i => _start.AddDays(i)).ToArray();
+        _selected = null;
+        _series = [];
+        if (Sales is null)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var samples = _days.Select(d => new DateTimeOffset(DateTime.SpecifyKind(d.AddDays(1), DateTimeKind.Unspecified),
+                TimeSpan.FromHours(2)).AddTicks(-1)).Select(t => t > now ? now : t).ToArray();
+            _series.Add(new() { Name = Heading, Data = AdminSubscriptionAnalytics.Counts(History!, samples).Select(n => (double)n).ToArray() });
+            return;
+        }
+
+        foreach (var (provider, data) in AdminSubscriptionAnalytics.DailyRevenue(Sales, _days))
+            _series.Add(new() { Name = ProviderName!(provider), Data = data });
+    }
+}

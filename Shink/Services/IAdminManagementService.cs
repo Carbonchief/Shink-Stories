@@ -1094,6 +1094,7 @@ public sealed record AdminSubscriberReportsSnapshot(
     IReadOnlyList<AdminCancellationSurveyReasonMetric> CancellationSurveyReasons,
     IReadOnlyList<AdminCancellationSurveyResponseRecord> CancellationSurveyResponses)
 {
+    public IReadOnlyList<PaidAccessPeriod> PaidHistory { get; init; } = [];
     public IReadOnlyList<AdminRecoveredSubscriberDetailRecord> RecoveredSubscriberDetails { get; init; } = [];
 
     public static AdminSubscriberReportsSnapshot Empty { get; } = new(

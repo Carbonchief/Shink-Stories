@@ -21,7 +21,7 @@ public partial class Admin
 
     private RevenueDetails GetRevenueDetails()
     {
-        var now = DateTime.Now;
+        var now = AdminSubscriptionAnalytics.Local(DateTimeOffset.UtcNow);
         var report = SubscriberReports;
         var key = (report, SelectedRevenueDrilldownPeriod, RevenueCustomFromDate, RevenueCustomToDate, now.Date);
         if (_revenueDetails is not null && _revenueKey == key && now < _revenueDetails.ValidUntil)
@@ -49,7 +49,7 @@ public partial class Admin
         var customAmount = 0m;
         foreach (var sale in report.SalesDetails)
         {
-            var local = sale.SoldAt.LocalDateTime;
+            var local = AdminSubscriptionAnalytics.Local(sale.SoldAt);
             if (InRange(local, custom))
             {
                 customCount++;
@@ -67,7 +67,7 @@ public partial class Admin
                 group => new AdminSalesRevenueMetric(group.Key, group.Count(), RoundRevenue(group.Sum(sale => sale.RevenueZar))),
                 StringComparer.OrdinalIgnoreCase);
         var recoveries = report.RecoveredRevenueDetails
-            .Where(row => InSelectedPeriod(row.RecoveredAt.LocalDateTime))
+            .Where(row => InSelectedPeriod(AdminSubscriptionAnalytics.Local(row.RecoveredAt)))
             .OrderByDescending(row => row.RecoveredAt)
             .ToArray();
 
