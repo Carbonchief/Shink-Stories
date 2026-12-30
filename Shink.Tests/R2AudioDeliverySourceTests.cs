@@ -115,6 +115,62 @@ public class R2AudioDeliverySourceTests
         StringAssert.Contains(signedUri.AbsolutePath, "/schink-test-media/uploaded/stories/video/demo.mp4");
     }
 
+    [TestMethod]
+    [DataRow("media.prioritybit.co.za", "old/song.mp3")]
+    [DataRow("schink-test-media", "old/song.mp3")]
+    [DataRow(null, "old/song.mp3")]
+    [DataRow("schink-private", "old/song.mp3")]
+    [DataRow("schink-test-media", "https://media.prioritybit.co.za/old/song.mp3")]
+    [DataRow("schink-test-media", "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/schink-test-media/old/song.mp3")]
+    public async Task CutoverSignsOnlyThePrivateCopyAcrossOldAndNewRecords(string? legacyBucket, string key)
+    {
+        using var storage = CreateStorageService("schink-private");
+        var mobile = await storage.CreateAudioReadUrlAsync(legacyBucket, key, TimeSpan.FromHours(4));
+        var web = await storage.CreateVideoReadUrlAsync(legacyBucket, "old/video.mp4", TimeSpan.FromMinutes(30));
+        Assert.IsNotNull(mobile);
+        Assert.IsNotNull(web);
+        Assert.AreEqual("/schink-private/old/song.mp3", mobile.AbsolutePath);
+        Assert.AreEqual("/schink-private/old/video.mp4", web.AbsolutePath);
+        StringAssert.Contains(mobile.Query, "X-Amz-Expires=14400");
+        StringAssert.Contains(web.Query, "X-Amz-Signature=");
+        Assert.IsNull(await storage.CreateAudioReadUrlAsync(null, "https://unknown.example/file.mp3", TimeSpan.FromMinutes(30)));
+    }
+
+    [TestMethod]
+    public async Task OnlyPublicArtworkAndBlogUploadsGetAPublicUrl()
+    {
+        using var storage = CreateStorageService("schink-private");
+        var audio = await storage.CreateAudioDirectUploadAsync("sample", "track.mp3", "audio/mpeg");
+        var video = await storage.CreateVideoDirectUploadAsync("sample", "clip.mp4", "video/mp4");
+        var blog = await storage.CreatePublicBlogVideoUploadAsync("blog-sample", "clip.mp4", "video/mp4");
+        var image = await storage.CreateImageDirectUploadAsync("sample", StoryImageKind.Cover, "art.png", "image/png");
+        foreach (var upload in new[] { audio, video })
+        {
+            Assert.IsNull(upload.PublicUrl);
+            Assert.AreEqual("schink-private", upload.Bucket);
+            Assert.AreEqual("/schink-private/" + upload.ObjectKey, new Uri(upload.UploadUrl).AbsolutePath);
+            StringAssert.Contains(upload.UploadUrl, "X-Amz-Signature=");
+        }
+        foreach (var upload in new[] { blog, image })
+        {
+            Assert.AreEqual("schink-test-media", upload.Bucket);
+            Assert.AreEqual("https://media.prioritybit.co.za/" + upload.ObjectKey, upload.PublicUrl);
+            Assert.AreEqual("/schink-test-media/" + upload.ObjectKey, new Uri(upload.UploadUrl).AbsolutePath);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("schink-test-media")]
+    public async Task PrivateUploadsNeverFallBackToPublicStorage(string privateBucket)
+    {
+        using var storage = CreateStorageService(privateBucket);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            storage.CreateAudioDirectUploadAsync("sample", "track.mp3", "audio/mpeg"));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            storage.UploadVideoAsync("sample", "clip.mp4", "video/mp4", Stream.Null));
+    }
+
     private static int CountOccurrences(string value, string search)
     {
         var count = 0;
@@ -145,13 +201,14 @@ public class R2AudioDeliverySourceTests
 
     private static string GetSourceFilePath([CallerFilePath] string path = "") => path;
 
-    private static CloudflareR2StoryMediaStorageService CreateStorageService() =>
+    private static CloudflareR2StoryMediaStorageService CreateStorageService(string privateBucket = "") =>
         new(
             Options.Create(new CloudflareR2Options
             {
                 PublicBaseUrl = "media.prioritybit.co.za",
                 AccountId = "0123456789abcdef0123456789abcdef",
                 BucketName = "schink-test-media",
+                PrivateMediaBucketName = privateBucket,
                 AccessKeyId = "test-access-key",
                 SecretAccessKey = "test-secret-key"
             }),

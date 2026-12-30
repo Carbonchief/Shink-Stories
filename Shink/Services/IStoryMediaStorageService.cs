@@ -21,6 +21,12 @@ public interface IStoryMediaStorageService
         string? contentType,
         CancellationToken cancellationToken = default);
 
+    Task<DirectStoryMediaUpload> CreatePublicBlogVideoUploadAsync(
+        string slug,
+        string fileName,
+        string? contentType,
+        CancellationToken cancellationToken = default);
+
     Task<Uri?> CreateAudioReadUrlAsync(
         string? bucket,
         string objectKey,
@@ -54,6 +60,8 @@ public interface IStoryMediaStorageService
         string? contentType,
         Stream content,
         CancellationToken cancellationToken = default);
+
+    Task DeleteStoryMediaIfExistsAsync(string objectKey, CancellationToken cancellationToken = default);
 
     Task DeleteObjectIfExistsAsync(string objectKey, CancellationToken cancellationToken = default);
 }

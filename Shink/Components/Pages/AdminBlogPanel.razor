@@ -1356,7 +1356,7 @@
 
     private async Task<string> UploadCloudflareVideoAsync(string slug, IBrowserFile file)
     {
-        var directUpload = await StoryMediaStorageService.CreateVideoDirectUploadAsync(
+        var directUpload = await StoryMediaStorageService.CreatePublicBlogVideoUploadAsync(
             $"blog-{slug}",
             file.Name,
             NormalizeVideoContentType(file));

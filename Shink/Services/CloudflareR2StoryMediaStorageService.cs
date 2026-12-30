@@ -13,6 +13,21 @@ public sealed class CloudflareR2StoryMediaStorageService(
     private readonly ILogger<CloudflareR2StoryMediaStorageService> _logger = logger;
     private IAmazonS3? _client;
 
+    private string PublicBucket => _options.BucketName.Trim();
+    private string PrivateBucket
+    {
+        get
+        {
+            var bucket = _options.PrivateMediaBucketName.Trim();
+            if (string.IsNullOrEmpty(bucket) || string.Equals(bucket, PublicBucket, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Configure a separate private R2 media bucket before uploading story media.");
+            }
+
+            return bucket;
+        }
+    }
+
     public Task<DirectStoryMediaUpload> CreateAudioDirectUploadAsync(
         string slug,
         string fileName,
@@ -30,7 +45,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
             fileName,
             normalizedContentType);
 
-        return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: true));
+        return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: false));
     }
 
     public Task<DirectStoryMediaUpload> CreateImageDirectUploadAsync(
@@ -52,7 +67,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
             fileName,
             normalizedContentType);
 
-        return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: false));
+        return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: true));
     }
 
     public Task<DirectStoryMediaUpload> CreateVideoDirectUploadAsync(
@@ -73,6 +88,26 @@ public sealed class CloudflareR2StoryMediaStorageService(
             normalizedContentType);
 
         return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: false));
+    }
+
+    public Task<DirectStoryMediaUpload> CreatePublicBlogVideoUploadAsync(
+        string slug,
+        string fileName,
+        string? contentType,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var normalizedSlug = NormalizeSlug(slug);
+        var normalizedContentType = ResolveVideoContentType(contentType, fileName);
+        var objectKey = BuildObjectKey(
+            "uploaded/blog/video",
+            normalizedSlug,
+            "video",
+            fileName,
+            normalizedContentType);
+
+        return Task.FromResult(BuildDirectUpload(objectKey, normalizedContentType, includePublicUrl: true));
     }
 
     public Task<Uri?> CreateAudioReadUrlAsync(
@@ -104,7 +139,11 @@ public sealed class CloudflareR2StoryMediaStorageService(
 
         var request = new GetPreSignedUrlRequest
         {
-            BucketName = ResolveReadBucketName(bucket),
+            // Legacy rows contain a bucket name, a public host, or no bucket (character clips).
+            // Once cut over, always sign the verified private copy. Never retry a public URL.
+            BucketName = string.IsNullOrWhiteSpace(_options.PrivateMediaBucketName)
+                ? ResolveReadBucketName(bucket)
+                : PrivateBucket,
             Key = normalizedObjectKey,
             Verb = HttpVerb.GET,
             Protocol = Protocol.HTTPS,
@@ -138,10 +177,10 @@ public sealed class CloudflareR2StoryMediaStorageService(
             fileName,
             normalizedContentType);
 
-        await UploadObjectAsync(objectKey, normalizedContentType, content, cancellationToken);
+        await UploadObjectAsync(PrivateBucket, objectKey, normalizedContentType, content, cancellationToken);
 
         return new UploadedStoryAudio(
-            Bucket: _options.BucketName.Trim(),
+            Bucket: PrivateBucket,
             ObjectKey: objectKey,
             ContentType: normalizedContentType);
     }
@@ -162,10 +201,10 @@ public sealed class CloudflareR2StoryMediaStorageService(
             fileName,
             normalizedContentType);
 
-        await UploadObjectAsync(objectKey, normalizedContentType, content, cancellationToken);
+        await UploadObjectAsync(PrivateBucket, objectKey, normalizedContentType, content, cancellationToken);
 
         return new UploadedStoryVideo(
-            Bucket: _options.BucketName.Trim(),
+            Bucket: PrivateBucket,
             ObjectKey: objectKey,
             ContentType: normalizedContentType);
     }
@@ -188,7 +227,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
             fileName,
             normalizedContentType);
 
-        await UploadObjectAsync(objectKey, normalizedContentType, content, cancellationToken);
+        await UploadObjectAsync(PublicBucket, objectKey, normalizedContentType, content, cancellationToken);
 
         return new UploadedStoryImage(
             ObjectKey: objectKey,
@@ -196,7 +235,15 @@ public sealed class CloudflareR2StoryMediaStorageService(
             ContentType: normalizedContentType);
     }
 
-    public async Task DeleteObjectIfExistsAsync(string objectKey, CancellationToken cancellationToken = default)
+    public Task DeleteObjectIfExistsAsync(string objectKey, CancellationToken cancellationToken = default) =>
+        DeleteObjectAsync(PublicBucket, objectKey, cancellationToken);
+
+    public Task DeleteStoryMediaIfExistsAsync(string objectKey, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(_options.PrivateMediaBucketName)
+            ? Task.CompletedTask
+            : DeleteObjectAsync(PrivateBucket, objectKey, cancellationToken);
+
+    private async Task DeleteObjectAsync(string bucket, string objectKey, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || !IsUploadConfigured())
         {
@@ -207,7 +254,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
         {
             var request = new DeleteObjectRequest
             {
-                BucketName = _options.BucketName.Trim(),
+                BucketName = bucket,
                 Key = objectKey.Trim()
             };
 
@@ -225,6 +272,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
     }
 
     private async Task UploadObjectAsync(
+        string bucket,
         string objectKey,
         string contentType,
         Stream content,
@@ -243,7 +291,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
 
             var request = new PutObjectRequest
             {
-                BucketName = _options.BucketName.Trim(),
+                BucketName = bucket,
                 Key = objectKey,
                 FilePath = tempFilePath,
                 ContentType = contentType,
@@ -494,9 +542,10 @@ public sealed class CloudflareR2StoryMediaStorageService(
     {
         EnsureUploadConfigured();
 
+        var bucket = includePublicUrl ? PublicBucket : PrivateBucket;
         var request = new GetPreSignedUrlRequest
         {
-            BucketName = _options.BucketName.Trim(),
+            BucketName = bucket,
             Key = objectKey,
             Verb = HttpVerb.PUT,
             Protocol = Protocol.HTTPS,
@@ -506,7 +555,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
 
         var uploadUrl = GetClient().GetPreSignedURL(request);
         return new DirectStoryMediaUpload(
-            Bucket: _options.BucketName.Trim(),
+            Bucket: bucket,
             ObjectKey: objectKey,
             ContentType: contentType,
             PublicUrl: includePublicUrl ? BuildPublicObjectUrl(objectKey) : null,
@@ -516,8 +565,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
 
     private string BuildPublicObjectUrl(string objectKey)
     {
-        var baseUrl = _options.PublicBaseUrl.Trim().TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (!TryBuildHttpsBaseUri(_options.PublicBaseUrl, out var baseUri))
         {
             throw new InvalidOperationException("Cloudflare R2 is not fully configured for admin uploads.");
         }
@@ -526,7 +574,7 @@ public sealed class CloudflareR2StoryMediaStorageService(
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(Uri.EscapeDataString);
 
-        return $"{baseUrl}/{string.Join('/', escapedSegments)}";
+        return new Uri(baseUri, string.Join('/', escapedSegments)).AbsoluteUri;
     }
 
     private static string BuildObjectKey(

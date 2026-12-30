@@ -7090,6 +7090,15 @@ static void LogCloudflareR2Configuration(WebApplication app)
         logger.LogWarning("Cloudflare R2 upload credentials are incomplete. Admin media uploads to R2 will fail until AccountId, BucketName, AccessKeyId, and SecretAccessKey are configured.");
     }
 
+    if (string.IsNullOrWhiteSpace(options.PrivateMediaBucketName))
+    {
+        logger.LogWarning("PrivateMediaBucketName is missing. Legacy playback is enabled and new story media uploads are disabled.");
+    }
+    else if (options.PrivateMediaBucketName.Trim().Equals(options.BucketName.Trim(), StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("The private media bucket must be separate from the public R2 asset bucket.");
+    }
+
     if (!TryBuildHttpsPublicBaseUri(options.PublicBaseUrl, out var publicBaseUri))
     {
         logger.LogWarning("Cloudflare R2 PublicBaseUrl is missing or invalid. Public story media playback and image delivery may fail.");

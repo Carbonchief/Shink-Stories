@@ -8376,6 +8376,7 @@
 
         IsCreatingStory = true;
         var uploadedObjectKeys = new List<string>();
+        string? uploadedMediaKey = null;
 
         try
         {
@@ -8425,7 +8426,7 @@
                     NewStoryEditor.VideoFile!,
                     NewStoryVideoInputId);
                 videoUpload = uploadedVideo;
-                uploadedObjectKeys.Add(uploadedVideo.ObjectKey);
+                uploadedMediaKey = uploadedVideo.ObjectKey;
             }
             else
             {
@@ -8434,7 +8435,7 @@
                     NewStoryEditor.AudioFile!,
                     NewStoryAudioInputId);
                 audioUpload = uploadedAudio;
-                uploadedObjectKeys.Add(uploadedAudio.ObjectKey);
+                uploadedMediaKey = uploadedAudio.ObjectKey;
             }
 
             var result = await AdminManagementService.CreateStoryAsync(
@@ -8465,11 +8466,14 @@
 
             if (!result.IsSuccess)
             {
-                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys);
+                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys, uploadedMediaKey);
                 SetError(result.ErrorMessage ?? T("Kon nie nuwe storie skep nie.", "Could not create the new story."));
                 return;
             }
 
+            // A playlist or refresh failure must not remove objects now referenced by a saved story.
+            uploadedObjectKeys.Clear();
+            uploadedMediaKey = null;
             var createdStoryId = result.EntityId ?? Guid.Empty;
             var playlistResult = NewStoryEditor.SelectedPlaylistIds.Count == 0
                 ? new AdminOperationResult(true)
@@ -8491,7 +8495,7 @@
         }
         catch (Exception exception)
         {
-            await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys);
+            await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys, uploadedMediaKey);
             Logger.LogError(exception, "Failed to create story from admin upload.");
             SetError(LocalizeNewStoryException(exception));
         }
@@ -8511,6 +8515,7 @@
         IsSavingStory = true;
         ClearFeedback();
         var uploadedObjectKeys = new List<string>();
+        string? uploadedMediaKey = null;
         var storyUpdateSucceeded = false;
         var originalCoverImagePath = StoryEditor.CoverImagePath;
         var originalThumbnailImagePath = StoryEditor.ThumbnailImagePath;
@@ -8577,7 +8582,7 @@
                         StoryEditor.Slug,
                         StoryEditor.VideoFile,
                         EditStoryVideoInputId);
-                    uploadedObjectKeys.Add(videoUpload.ObjectKey);
+                    uploadedMediaKey = videoUpload.ObjectKey;
                     StoryEditor.VideoBucket = videoUpload.Bucket;
                     StoryEditor.VideoObjectKey = videoUpload.ObjectKey;
                     StoryEditor.VideoContentType = videoUpload.ContentType;
@@ -8594,7 +8599,7 @@
                     StoryEditor.Slug,
                     StoryEditor.AudioFile,
                     EditStoryAudioInputId);
-                uploadedObjectKeys.Add(audioUpload.ObjectKey);
+                uploadedMediaKey = audioUpload.ObjectKey;
                 StoryEditor.AudioProvider = "r2";
                 StoryEditor.AudioBucket = audioUpload.Bucket;
                 StoryEditor.AudioObjectKey = audioUpload.ObjectKey;
@@ -8639,7 +8644,7 @@
 
             if (!result.IsSuccess)
             {
-                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys);
+                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys, uploadedMediaKey);
                 StoryEditor.AudioProvider = originalAudioProvider;
                 StoryEditor.AudioBucket = originalAudioBucket;
                 StoryEditor.AudioObjectKey = originalAudioObjectKey;
@@ -8693,7 +8698,7 @@
         {
             if (!storyUpdateSucceeded)
             {
-                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys);
+                await CleanupUploadedStoryObjectsAsync(uploadedObjectKeys, uploadedMediaKey);
                 StoryEditor.AudioProvider = originalAudioProvider;
                 StoryEditor.AudioBucket = originalAudioBucket;
                 StoryEditor.AudioObjectKey = originalAudioObjectKey;
@@ -10108,8 +10113,13 @@
         return AdminGridModule;
     }
 
-    private async Task CleanupUploadedStoryObjectsAsync(IEnumerable<string> objectKeys)
+    private async Task CleanupUploadedStoryObjectsAsync(IEnumerable<string> objectKeys, string? mediaKey = null)
     {
+        if (!string.IsNullOrWhiteSpace(mediaKey))
+        {
+            await StoryMediaStorageService.DeleteStoryMediaIfExistsAsync(mediaKey);
+        }
+
         foreach (var objectKey in objectKeys
                      .Where(key => !string.IsNullOrWhiteSpace(key))
                      .Distinct(StringComparer.OrdinalIgnoreCase))
@@ -10130,7 +10140,7 @@
             return;
         }
 
-        await StoryMediaStorageService.DeleteObjectIfExistsAsync(originalObjectKey);
+        await StoryMediaStorageService.DeleteStoryMediaIfExistsAsync(originalObjectKey);
     }
 
     private Task CleanupUploadedLocalFilesAsync(IEnumerable<string> localFilePaths)
