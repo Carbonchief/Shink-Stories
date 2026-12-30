@@ -3,7 +3,6 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Shink.Components.Content;
 
@@ -146,7 +145,7 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
         var payload = BuildItnValidationPayload(formCollection);
         if (!string.IsNullOrWhiteSpace(_options.Passphrase))
         {
-            payload += "&passphrase=" + EncodeItnValue(_options.Passphrase);
+            payload += "&passphrase=" + EncodePayFastValue(_options.Passphrase);
         }
 
         var expectedSignature = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(payload)));
@@ -158,9 +157,10 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
     public string BuildItnValidationPayload(IFormCollection formCollection) =>
         string.Join('&', formCollection
             .Where(field => !string.Equals(field.Key, "signature", StringComparison.OrdinalIgnoreCase))
-            .Select(field => $"{field.Key}={EncodeItnValue(field.Value.ToString())}"));
+            .Select(field => $"{field.Key}={EncodePayFastValue(field.Value.ToString())}"));
 
-    private static string EncodeItnValue(string value) =>
+    // Match PHP urlencode. A literal plus in an address or passphrase is data.
+    private static string EncodePayFastValue(string value) =>
         Uri.EscapeDataString(value).Replace("%20", "+", StringComparison.Ordinal)
             .Replace("~", "%7E", StringComparison.Ordinal);
 
@@ -373,13 +373,7 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
     private static string BuildApiSignaturePayload(IEnumerable<KeyValuePair<string, string>> fields) =>
         string.Join(
             '&',
-            fields.Select(field => $"{field.Key}={PayFastApiEncode(field.Value ?? string.Empty)}"));
-
-    private static string PayFastApiEncode(string value)
-    {
-        var encoded = Uri.EscapeDataString(value.Trim()).Replace("%20", "+", StringComparison.Ordinal);
-        return PercentEncodingRegex().Replace(encoded, match => match.Value.ToUpperInvariant());
-    }
+            fields.Select(field => $"{field.Key}={EncodePayFastValue(field.Value.Trim())}"));
 
     private static string BuildSignaturePayload(IEnumerable<KeyValuePair<string, string>> fields, string? passphrase)
     {
@@ -396,27 +390,17 @@ public sealed partial class PayFastCheckoutService(HttpClient httpClient, IOptio
                 continue;
             }
 
-            parts.Add($"{key}={PayFastEncode(value ?? string.Empty)}");
+            parts.Add($"{key}={EncodePayFastValue(value.Trim())}");
         }
 
         var payload = string.Join('&', parts);
         if (!string.IsNullOrWhiteSpace(passphrase))
         {
-            payload = $"{payload}&passphrase={PayFastEncode(passphrase)}";
+            payload = $"{payload}&passphrase={EncodePayFastValue(passphrase.Trim())}";
         }
 
         return payload;
     }
-
-    private static string PayFastEncode(string value)
-    {
-        var normalizedValue = value.Trim().Replace("+", " ", StringComparison.Ordinal);
-        var encoded = Uri.EscapeDataString(normalizedValue).Replace("%20", "+", StringComparison.Ordinal);
-        return PercentEncodingRegex().Replace(encoded, match => match.Value.ToUpperInvariant());
-    }
-
-    [GeneratedRegex("%[0-9a-fA-F]{2}", RegexOptions.CultureInvariant)]
-    private static partial Regex PercentEncodingRegex();
 
     private static string HtmlEncode(string? value) =>
         System.Net.WebUtility.HtmlEncode(value ?? string.Empty);

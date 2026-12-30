@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+using Shink.Components.Content;
 using Shink.Services;
 
 namespace Shink.Tests;
@@ -12,6 +13,25 @@ namespace Shink.Tests;
 [TestClass]
 public class PayFastWebhookHardeningTests
 {
+    [TestMethod]
+    public void CheckoutSignaturePreservesPlusAddressesAndUsesPhpUrlEncoding()
+    {
+        using var client = new HttpClient();
+        var service = new PayFastCheckoutService(client, Options.Create(new PayFastOptions
+        {
+            MerchantId = "10000100", MerchantKey = "fixture", Passphrase = "test+key~",
+            PublicBaseUrl = "https://shop.example.invalid"
+        }));
+        var plan = PaymentPlanCatalog.FindByTierCode("all_stories_monthly")!;
+        Assert.IsTrue(service.TryBuildCheckoutForBuyer(plan, new DefaultHttpContext(), null, "A", "B",
+            "one+two@example.org", out var form, out _));
+        var fields = string.Join('&', form.Fields.Where(f => f.Key != "signature")
+            .Select(f => $"{f.Key}={Uri.EscapeDataString(f.Value).Replace("%20", "+").Replace("~", "%7E")}"));
+        StringAssert.Contains(fields, "email_address=one%2Btwo%40example.org");
+        var expected = MD5.HashData(Encoding.UTF8.GetBytes(fields + "&passphrase=test%2Bkey%7E"));
+        Assert.AreEqual(Convert.ToHexStringLower(expected), form.Fields.Single(f => f.Key == "signature").Value);
+    }
+
     [TestMethod]
     public async Task PayFastItn_UsesExactFormValuesAndRejectsTampering()
     {

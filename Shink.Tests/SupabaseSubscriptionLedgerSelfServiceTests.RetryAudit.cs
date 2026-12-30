@@ -152,11 +152,11 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     }
 
     [TestMethod]
-    [DataRow("eligible", 1)]
-    [DataRow("outage", 0)]
-    [DataRow("different-period", 0)]
-    [DataRow("pause", 0)]
-    public async Task InterruptedCustomerSubmission_ResumesOnlyItsOriginalEligibleRenewal(string scenario, int expectedCollections)
+    [DataRow("missing")]
+    [DataRow("outage")]
+    [DataRow("different-period")]
+    [DataRow("pause")]
+    public async Task InterruptedCustomerSubmission_StaysReservedWithoutAnotherCharge(string scenario)
     {
         var fixture = new CardUpdateFixture { FailChargeRequestOnce = true, SuspendedRecovery = true };
         var service = CreateService(fixture.Handler);
@@ -170,10 +170,46 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         if (scenario == "different-period") fixture.ReservedThrough = "2099-12-25T19:43:00Z";
 
         await service.ProcessExpiredPaymentRecoveriesAsync();
+        await CreateService(fixture.Handler).ProcessExpiredPaymentRecoveriesAsync();
 
-        Assert.AreEqual(expectedCollections, fixture.CollectedPaymentCount);
-        Assert.AreEqual(expectedCollections == 0, fixture.HasRecovery);
-        if (expectedCollections == 1) Assert.AreEqual(reserved.PreviousReference, fixture.ChargeReferences.Single());
+        Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
+        Assert.AreEqual(0, fixture.CollectedPaymentCount);
+        Assert.IsTrue(fixture.HasRecovery);
+        Assert.AreEqual("pending", fixture.RecoveryStatus);
+        Assert.IsFalse(fixture.AccessSuspended);
+        if (scenario == "missing")
+        {
+            Assert.IsTrue((await service.RetryCustomerPaymentAsync(CheckoutEmail, reserved)).IsPending);
+            Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
+            Assert.AreEqual(reserved, (await service.AssessSubscriptionCheckoutAsync(CheckoutEmail, null)).CustomerRecovery);
+        }
+    }
+
+    [TestMethod]
+    public async Task ScheduledRetry_MissingAfterQueueing_VerifiesUntilSettlementWithoutResubmission()
+    {
+        var fixture = new CardUpdateFixture { ExposeScheduledRetry = true, RecoveryStatus = "pending", PaymentStatus = "queued" };
+        await CreateService(fixture.Handler).ProcessExpiredPaymentRecoveriesAsync();
+        var reference = fixture.ChargeReferences.Single();
+        fixture.AttemptedAt = DateTimeOffset.UtcNow.AddDays(-2);
+        // The provider accepted the request, but subsequent lookups cannot find it yet.
+        fixture.ChargeReferences.Clear();
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await CreateService(fixture.Handler).ProcessExpiredPaymentRecoveriesAsync();
+            Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
+            Assert.HasCount(1, fixture.Handler.SubscriptionEventPayloads);
+            Assert.IsTrue(fixture.HasRecovery);
+            Assert.AreEqual("pending", fixture.RecoveryStatus);
+            Assert.IsFalse(fixture.AccessSuspended);
+        }
+
+        fixture.ChargeReferences.Add(reference);
+        fixture.PaymentStatus = "success";
+        await CreateService(fixture.Handler).ProcessExpiredPaymentRecoveriesAsync();
+        Assert.IsFalse(fixture.HasRecovery);
+        Assert.IsNotNull(fixture.CompletedRenewal);
+        Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
     }
 
     [TestMethod]

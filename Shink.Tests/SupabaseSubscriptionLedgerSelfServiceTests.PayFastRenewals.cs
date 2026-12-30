@@ -1,11 +1,79 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shink.Services;
 
 namespace Shink.Tests;
 
 public partial class SupabaseSubscriptionLedgerSelfServiceTests
 {
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
+    public async Task PayFastRenewal_MerchantRejectionStopsBatchWithoutApplyingAnything(int status)
+    {
+        var calls = 0;
+        var handler = new RecordingHandler(request =>
+        {
+            Assert.AreEqual(HttpMethod.Get, request.Method);
+            if (IsSupabaseGet(request, "/rest/v1/payfast_renewal_candidates"))
+            {
+                return JsonResponse(JsonSerializer.Serialize(new[] { "123", "456" }.Select(id => new
+                {
+                    failure_id = Guid.NewGuid(), subscription_id = Guid.NewGuid(),
+                    provider_payment_id = "agreement", provider_transaction_id = id,
+                    provider_token = Guid.NewGuid().ToString(), billing_amount_zar = 55m
+                })));
+            }
+
+            Assert.AreEqual("/process/query/123", request.RequestUri!.AbsolutePath);
+            calls++;
+            return new HttpResponseMessage((HttpStatusCode)status);
+        });
+
+        await CreateService(handler).ReconcilePayFastRenewalsAsync();
+        Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    [DataRow("unverified", true)]
+    [DataRow("unavailable", true)]
+    [DataRow("malformed", true)]
+    [DataRow("clear", false)]
+    public async Task PayFastRenewal_CheckoutChecksOnlyTheExistingAgreement(string response, bool blocked)
+    {
+        const string subscription = "22222222-2222-4222-8222-222222222222";
+        var lookups = 0;
+        var handler = new RecordingHandler(request =>
+        {
+            Assert.AreEqual(HttpMethod.Get, request.Method);
+            if (IsSupabaseGet(request, "/rest/v1/subscribers"))
+                return JsonResponse("""[{"subscriber_id":"11111111-1111-4111-8111-111111111111"}]""");
+            if (IsSupabaseGet(request, "/rest/v1/subscriptions"))
+                return JsonResponse($$"""
+                    [{"subscription_id":"{{subscription}}","tier_code":"all_stories_monthly","provider":"payfast",
+                      "provider_payment_id":"agreement","provider_token":"token","status":"active",
+                      "next_renewal_at":"{{DateTimeOffset.UtcNow.AddDays(-1):O}}"}]
+                    """);
+
+            Assert.IsTrue(IsSupabaseGet(request, "/rest/v1/payfast_renewal_candidates"));
+            StringAssert.Contains(request.RequestUri!.Query, $"subscription_id=in.({subscription})");
+            lookups++;
+            return response switch
+            {
+                "unavailable" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                "malformed" => JsonResponse("{}"),
+                "clear" => JsonResponse("[]"),
+                _ => JsonResponse($$"""[{"subscription_id":"{{subscription}}"}]""")
+            };
+        });
+        var assessment = await CreateService(handler).AssessSubscriptionCheckoutAsync("x@example.invalid", "all_stories_yearly");
+        Assert.AreEqual(1, lookups);
+        Assert.AreEqual(blocked, SubscriptionCheckoutTransitionKinds.BlocksCheckout(assessment.TransitionKind));
+        Assert.AreEqual(blocked ? SubscriptionCheckoutTransitionKinds.BillingVerificationRequired
+            : SubscriptionCheckoutTransitionKinds.BillingStatusUncertain, assessment.TransitionKind);
+    }
+
     [TestMethod]
     [DataRow("verified")]
     [DataRow("pending")]

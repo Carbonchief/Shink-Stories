@@ -58,18 +58,6 @@ public sealed partial class SupabaseSubscriptionLedgerService
         TryGetFailedInvoicePeriod(live, subscription.Email, subscription.BillingAmountZar.Value, out var start, out var end) &&
         recovery.FirstFailedAt >= start && recovery.FirstFailedAt < end;
 
-    private async Task<bool> CanResumeReservedRecoveryAsync(PaymentRecoverySubscriptionContext subscription,
-        PaymentRecoveryRow recovery, PaystackSubscriptionLookupResult live, CancellationToken cancellationToken)
-    {
-        if (recovery.AuthorizationRetryStatus != "pending" || recovery.PaidThrough is null || recovery.PaidThrough != live.NextPaymentDate)
-            return false;
-
-        var assessment = await AssessSubscriptionCheckoutAsync(subscription.Email, null, cancellationToken);
-        return assessment.PaystackRecoverySubscriptionCode == subscription.ProviderPaymentId &&
-            assessment.CustomerRecovery is { AwaitingPayment: true } offer && offer.RecoveryId == recovery.RecoveryId &&
-            offer.PreviousReference == recovery.AuthorizationRetryReference;
-    }
-
     private static bool IsTerminalRetryFailure(string? status) => status is "failed" or "abandoned" or "reversed";
 
     private static bool MatchesRecoveryTransaction(PaystackVerifyResult transaction, string reference,
@@ -120,13 +108,14 @@ public sealed partial class SupabaseSubscriptionLedgerService
         return new PaystackCardUpdateRefundRetryResult(subscription.SubscriptionId, subscription.ProviderPaymentId, PendingReason: CardUpdatePaymentPending);
     }
 
-    private async Task<PaystackCardUpdateRefundRetryResult?> ReconcileReservedAttemptAsync(Uri baseUri, string apiKey,
+    private async Task<PaystackCardUpdateRefundRetryResult> ReconcileReservedAttemptAsync(Uri baseUri, string apiKey,
         PaymentRecoverySubscriptionContext subscription, PaymentRecoveryRow recovery, PaystackSubscriptionLookupResult live,
-        DateTimeOffset now, CancellationToken cancellationToken, bool allowMissing = false)
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A charge may still be queued even when Paystack cannot find its reference.
+        // Keep the reservation until verification establishes a definitive outcome.
         var reference = recovery.AuthorizationRetryReference!;
         var verified = await _paystackCheckoutService.VerifyTransactionAsync(reference, cancellationToken);
-        if (allowMissing && verified.ReferenceNotFound) return null;
         return await ApplyVerifiedAttemptAsync(baseUri, apiKey, subscription, recovery, live, reference, verified, now, cancellationToken);
     }
 
@@ -148,7 +137,7 @@ public sealed partial class SupabaseSubscriptionLedgerService
         if (recovery.Resolution == "recovered") return recovery.AuthorizationRetryStatus == "succeeded";
         var live = await _paystackCheckoutService.GetSubscriptionAsync(subscription.ProviderPaymentId!, cancellationToken);
         var result = await ReconcileReservedAttemptAsync(baseUri, apiKey, subscription, recovery, live, DateTimeOffset.UtcNow, cancellationToken);
-        return result?.PaymentRecovered == true;
+        return result.PaymentRecovered;
     }
 
     private async Task<bool> TryReconcilePaidInvoiceAsync(Uri baseUri, string apiKey, PaymentRecoverySubscriptionContext subscription,
@@ -210,8 +199,8 @@ public sealed partial class SupabaseSubscriptionLedgerService
         if (offer.AwaitingPayment && recovery.AuthorizationRetryReference is not null)
         {
             var checkedPayment = await ReconcileReservedAttemptAsync(baseUri, apiKey, subscription, recovery, live, now, cancellationToken);
-            if (checkedPayment?.PaymentRecovered == true) return new SubscriptionRepairResult(true);
-            return checkedPayment?.PendingReason is not null || checkedPayment?.ShouldFailWebhook == true ? pending :
+            if (checkedPayment.PaymentRecovered) return new SubscriptionRepairResult(true);
+            return checkedPayment.PendingReason is not null || checkedPayment.ShouldFailWebhook ? pending :
                 new SubscriptionRepairResult(false, ErrorMessage: "Die betaling het nie geslaag nie. Werk jou kaartbesonderhede by of probeer weer.");
         }
         if (!live.IsSuccess || live.SubscriptionCode != code || live.Status != "attention" || live.NextPaymentDate <= now ||

@@ -190,6 +190,11 @@ public sealed partial class SupabaseSubscriptionLedgerService(
         var billablePaidSubscriptions = subscriptions
             .Where(subscription => IsCurrentlyBillableSelfServiceSubscription(subscription, nowUtc))
             .ToArray();
+        if (await HasUnverifiedPayFastRenewalAsync(context, billablePaidSubscriptions, nowUtc, cancellationToken))
+        {
+            return new SubscriptionCheckoutAssessment(SubscriptionCheckoutTransitionKinds.BillingVerificationRequired, "payfast");
+        }
+
         var current = billablePaidSubscriptions
             .Where(subscription => IsCurrentlyActiveSelfServiceSubscription(subscription, nowUtc))
             .Select(subscription => new
@@ -2497,17 +2502,8 @@ public sealed partial class SupabaseSubscriptionLedgerService(
         var live = await _paystackCheckoutService.GetSubscriptionAsync(code!, cancellationToken);
         if (reserved)
         {
-            var mayResume = recovery.AuthorizationRetryStatus == "pending" && recovery.PaidThrough == live.NextPaymentDate && recovery.PaidThrough is not null && recovery.AuthorizationRetryAttemptedAt < nowUtc.AddMinutes(-5) &&
-                HasMatchingUnpaidInvoice(live, subscription, recovery, nowUtc) && _paystackCheckoutService.CanChargeAuthorization;
-            var checkedPayment = await ReconcileReservedAttemptAsync(baseUri, apiKey, subscription, recovery, live,
-                nowUtc, cancellationToken, allowMissing: mayResume);
-            if (checkedPayment is not null) return checkedPayment;
-            // An interrupted submit may have reserved before reaching Paystack. Only the worker can
-            // resume collection here, after a definitive missing-reference reply, with the same key.
-            var reservedReference = recovery.AuthorizationRetryReference!;
-            if (!await CanResumeReservedRecoveryAsync(subscription, recovery, live, cancellationToken)) return null;
-            return await SubmitReservedRecoveryAsync(baseUri, apiKey, subscription, recovery, live, plan,
-                reservedReference, "recovery_resume", reservedReference, null, nowUtc, cancellationToken);
+            return await ReconcileReservedAttemptAsync(baseUri, apiKey, subscription, recovery, live,
+                nowUtc, cancellationToken);
         }
         if (!IsMatchingAgreement(live, subscription) || live.Status is not ("active" or "attention")) return null;
 
@@ -4623,26 +4619,19 @@ public sealed partial class SupabaseSubscriptionLedgerService(
         if (subscriptionContext.BillingAmountZar is not > 0)
             return PaystackCardUpdateRefundRetryResult.Failed("The recovery has no stored billing amount.");
 
-        var reserved = HasSubmittedRetry(recovery);
-        if (reserved)
+        if (HasSubmittedRetry(recovery))
         {
-            // A customer's status check never submits a charge. A durable card job can resume its
-            // original reference only after an explicit provider response that it does not exist.
             var result = await ReconcileReservedAttemptAsync(baseUri, apiKey, subscriptionContext, recovery,
-                liveSubscription, nowUtc, cancellationToken, allowMissing: !customer && reference == recovery.AuthorizationRetryReference);
-            if (result is not null)
-            {
-                if (customer || scheduled || reference == recovery.AuthorizationRetryReference ||
-                    result.PaymentRecovered || result.PendingReason is not null || result.ShouldFailWebhook) return result;
-                // The previous card has now definitively declined. A distinct, verified card update
-                // can compete for the failed renewal, using the database's new state.
-                var refreshed = await GetActivePaymentRecoveryAsync(baseUri, apiKey, subscriptionContext.SubscriptionId,
-                    cancellationToken, requireSuccess: true, includeSuspended: true);
-                if (refreshed?.RecoveryId != recovery.RecoveryId || refreshed.AuthorizationRetryStatus != "failed" ||
-                    refreshed.AuthorizationRetryReference != recovery.AuthorizationRetryReference) return pending;
-                recovery = refreshed;
-                reserved = false;
-            }
+                liveSubscription, nowUtc, cancellationToken);
+            if (customer || scheduled || reference == recovery.AuthorizationRetryReference ||
+                result.PaymentRecovered || result.PendingReason is not null || result.ShouldFailWebhook) return result;
+            // The previous card has now definitively declined. A distinct, verified card update
+            // can compete for the failed renewal, using the database's new state.
+            var refreshed = await GetActivePaymentRecoveryAsync(baseUri, apiKey, subscriptionContext.SubscriptionId,
+                cancellationToken, requireSuccess: true, includeSuspended: true);
+            if (refreshed?.RecoveryId != recovery.RecoveryId || refreshed.AuthorizationRetryStatus != "failed" ||
+                refreshed.AuthorizationRetryReference != recovery.AuthorizationRetryReference) return pending;
+            recovery = refreshed;
         }
         else if (recovery.AuthorizationRetryReference is { } previous)
         {
@@ -4660,26 +4649,20 @@ public sealed partial class SupabaseSubscriptionLedgerService(
             verifiedCardAt < recovery.FirstFailedAt || !_paystackCheckoutService.CanChargeAuthorization)
             return pending;
 
-        if (reserved)
-        {
-            if (!await CanResumeReservedRecoveryAsync(subscriptionContext, recovery, liveSubscription, cancellationToken)) return pending;
-        }
-        else
-        {
-            if (recovery.AuthorizationRetryStatus == "pending" && !scheduled && !customer)
-                return new PaystackCardUpdateRefundRetryResult(subscriptionContext.SubscriptionId, subscriptionCode);
-            var historical = await CheckHistoricalRecoveryPaymentsAsync(baseUri, apiKey, subscriptionContext,
-                recovery, liveSubscription.NextPaymentDate, cancellationToken);
-            if (historical is not null) return historical;
-            var assessment = await AssessSubscriptionCheckoutAsync(subscriptionContext.Email, null, cancellationToken);
-            if (assessment.PaystackRecoverySubscriptionCode != subscriptionCode || assessment.CustomerRecovery?.RecoveryId != recovery.RecoveryId)
-                return pending;
-            var claimed = await ReserveRecoveryAttemptAsync(baseUri, apiKey, recovery, subscriptionContext, reference,
-                liveSubscription.NextPaymentDate!.Value, cancellationToken);
-            if (claimed is null) return pending;
-            recovery = claimed;
-        }
-        return await SubmitReservedRecoveryAsync(baseUri, apiKey, subscriptionContext, recovery, liveSubscription,
+        if (recovery.AuthorizationRetryStatus == "pending" && !scheduled && !customer)
+            return new PaystackCardUpdateRefundRetryResult(subscriptionContext.SubscriptionId, subscriptionCode);
+        var historical = await CheckHistoricalRecoveryPaymentsAsync(baseUri, apiKey, subscriptionContext,
+            recovery, liveSubscription.NextPaymentDate, cancellationToken);
+        if (historical is not null) return historical;
+        var assessment = await AssessSubscriptionCheckoutAsync(subscriptionContext.Email, null, cancellationToken);
+        if (assessment.PaystackRecoverySubscriptionCode != subscriptionCode || assessment.CustomerRecovery?.RecoveryId != recovery.RecoveryId)
+            return pending;
+
+        // Only the caller that wins the atomic reservation may submit this attempt.
+        var claimed = await ReserveRecoveryAttemptAsync(baseUri, apiKey, recovery, subscriptionContext, reference,
+            liveSubscription.NextPaymentDate!.Value, cancellationToken);
+        if (claimed is null) return pending;
+        return await SubmitReservedRecoveryAsync(baseUri, apiKey, subscriptionContext, claimed, liveSubscription,
             plan, reference, trigger, attemptKey, refundAmount, nowUtc, cancellationToken);
     }
 

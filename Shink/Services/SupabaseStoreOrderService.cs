@@ -185,7 +185,7 @@ public sealed class SupabaseStoreOrderService(
 
         var normalizedStatus = NormalizePaymentStatus(update.PaymentStatus);
         var wasAlreadyPaid = string.Equals(order.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase);
-        if (string.Equals(order.PaymentStatus, normalizedStatus, StringComparison.OrdinalIgnoreCase))
+        if (wasAlreadyPaid || string.Equals(order.PaymentStatus, normalizedStatus, StringComparison.OrdinalIgnoreCase))
         {
             return new StoreOrderPaymentUpdateResult(true, order, StatusChanged: false, WasAlreadyPaid: wasAlreadyPaid);
         }
@@ -214,11 +214,13 @@ public sealed class SupabaseStoreOrderService(
         };
 
         var escapedReference = Uri.EscapeDataString(update.OrderReference.Trim());
-        var uri = new Uri(baseUri, $"rest/v1/store_orders?order_reference=eq.{escapedReference}");
+        // A callback and webhook can both read the same unpaid order. Check again in the
+        // UPDATE so the first settlement wins, even if a failed attempt committed first.
+        var uri = new Uri(baseUri, $"rest/v1/store_orders?order_reference=eq.{escapedReference}&payment_status=neq.paid");
 
         try
         {
-            using var request = CreateJsonRequest(new HttpMethod("PATCH"), uri, apiKey, payload, "return=representation");
+            using var request = CreateJsonRequest(HttpMethod.Patch, uri, apiKey, payload, "return=representation");
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
@@ -233,12 +235,17 @@ public sealed class SupabaseStoreOrderService(
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             var rows = await JsonSerializer.DeserializeAsync<List<StoreOrderRow>>(stream, cancellationToken: cancellationToken) ?? [];
-            var updatedOrder = rows.FirstOrDefault() is { } row ? MapRecord(row) : order;
-            return new StoreOrderPaymentUpdateResult(
-                true,
-                updatedOrder,
-                StatusChanged: true,
-                WasAlreadyPaid: wasAlreadyPaid);
+            if (rows.Count == 0)
+            {
+                // A competing settlement owns the confirmation. Return its receipt without
+                // emitting another notification or treating an unconfirmed write as success.
+                var current = await GetOrderByReferenceAsync(order.OrderReference, cancellationToken);
+                return current is { PaymentStatus: "paid" } && current.OrderId == order.OrderId
+                    ? new StoreOrderPaymentUpdateResult(true, current, StatusChanged: false, WasAlreadyPaid: true)
+                    : new StoreOrderPaymentUpdateResult(false, Order: order, ErrorMessage: "Kon nie jou bestelling nou bywerk nie.");
+            }
+
+            return new StoreOrderPaymentUpdateResult(true, MapRecord(rows[0]), StatusChanged: true);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
         {

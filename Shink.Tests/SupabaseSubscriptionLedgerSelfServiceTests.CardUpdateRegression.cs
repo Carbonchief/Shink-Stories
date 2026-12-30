@@ -31,7 +31,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     }
 
     [TestMethod]
-    public async Task CardUpdateWorker_CrashAfterReservationBeforeProviderAcceptance_ResumesSameAttempt()
+    public async Task CardUpdateWorker_CrashAfterReservation_OnlyVerifiesTheOriginalReference()
     {
         var fixture = new CardUpdateFixture { FailChargeRequestOnce = true };
         await CreateService(fixture.Handler).RecordPaystackEventAsync(fixture.Payload);
@@ -42,9 +42,20 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         fixture.MakeJobsDue();
         await CreateService(fixture.Handler).ProcessPendingPaystackCardUpdatesAsync();
 
+        Assert.AreEqual("pending", fixture.Jobs.Values.Single().Status);
+        Assert.AreEqual("pending", fixture.RecoveryStatus);
+        Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
+        Assert.IsEmpty(fixture.ChargeReferences);
+        Assert.IsTrue(fixture.HasRecovery);
+
+        // Model a delayed confirmation for the original request after its response was lost.
+        var reference = JsonNode.Parse(fixture.Handler.PaystackChargePayloads.Single())!["reference"]!.GetValue<string>();
+        fixture.ChargeReferences.Add(reference);
+        fixture.MakeJobsDue();
+        await CreateService(fixture.Handler).ProcessPendingPaystackCardUpdatesAsync();
+
         Assert.AreEqual("completed", fixture.Jobs.Values.Single().Status);
-        Assert.AreEqual(1, fixture.CollectedPaymentCount);
-        Assert.HasCount(1, fixture.ChargeReferences);
+        Assert.HasCount(1, fixture.Handler.PaystackChargePayloads);
         Assert.IsFalse(fixture.HasRecovery);
     }
 
