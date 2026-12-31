@@ -1,5 +1,5 @@
-Contact: https://schink.prioritybit.co.za/#kontak-ons
-Canonical: https://schink.prioritybit.co.za/.well-known/security.txt
+Contact: https://www.schink.co.za/#kontak-ons
+Canonical: https://www.schink.co.za/.well-known/security.txt
 Preferred-Languages: af, en
 Expires: 2027-04-23T00:00:00.000Z
 
