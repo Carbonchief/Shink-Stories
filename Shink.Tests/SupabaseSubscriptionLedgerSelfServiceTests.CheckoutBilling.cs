@@ -56,6 +56,24 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AssessSubscriptionCheckoutAsync_StoppedAgreementChecksBothLocalReservations(bool importedFirst)
+    {
+        var first = CheckoutHistoryRow("failed", "SUB_original", imported: importedFirst);
+        var second = CheckoutHistoryRow("cancelled", "SUB_original", imported: !importedFirst);
+        using var secondRow = JsonDocument.Parse(second);
+        var pendingId = secondRow.RootElement.GetProperty("subscription_id").GetString();
+        var handler = CreateCheckoutBillingHandler($"[{first},{second}]",
+            _ => PaystackAgreement("SUB_original", "non-renewing"), pendingId: pendingId);
+
+        var assessment = await CreateService(handler).AssessSubscriptionCheckoutAsync(CheckoutEmail, CheckoutTier);
+
+        Assert.AreEqual(SubscriptionCheckoutTransitionKinds.BillingVerificationRequired, assessment.TransitionKind);
+        Assert.HasCount(1, handler.PaystackLookups);
+    }
+
+    [TestMethod]
     [DataRow("cancelled", false)]
     [DataRow("active", true)]
     public async Task AssessSubscriptionCheckoutAsync_AgreementScheduledToResumeBlocksCheckout(string localStatus, bool current)
@@ -106,6 +124,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
     [TestMethod]
     [DataRow("/rest/v1/subscribers")]
     [DataRow("/rest/v1/subscriptions")]
+    [DataRow("/rest/v1/subscription_payment_recoveries")]
     [DataRow("/rest/v1/subscription_payment_pauses")]
     public async Task AssessSubscriptionCheckoutAsync_UnavailableLedgerDoesNotAllowCheckout(string failedPath)
     {
@@ -188,7 +207,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         string rows,
         Func<string, HttpResponseMessage>? paystack = null,
         string? failedPath = null,
-        bool hasScheduledResume = false) => new(request =>
+        bool hasScheduledResume = false, string? pendingId = null) => new(request =>
     {
         Assert.AreEqual(HttpMethod.Get, request.Method, "Checkout eligibility must not change any agreement or start a payment.");
         var path = request.RequestUri!.AbsolutePath;
@@ -204,6 +223,9 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
                 ? JsonResponse(rows)
                 : JsonResponse("[]"),
             "/rest/v1/subscription_payment_pauses" => JsonResponse(hasScheduledResume ? """[{"pause_id":"scheduled"}]""" : "[]"),
+            "/rest/v1/subscription_payment_recoveries" => JsonResponse(pendingId is not null &&
+                request.RequestUri.Query.Contains($"subscription_id=eq.{pendingId}", StringComparison.Ordinal)
+                ? """[{"authorization_retry_status":"pending","authorization_retry_reference":"unresolved"}]""" : "[]"),
             _ when request.RequestUri.Host == "api.paystack.co" && paystack is not null => paystack(path),
             _ => throw new AssertFailedException($"Unexpected billing lookup {path}.")
         };

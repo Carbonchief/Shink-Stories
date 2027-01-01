@@ -53,12 +53,33 @@ public sealed partial class SupabaseSubscriptionLedgerService
 
     private static bool HasMatchingUnpaidInvoice(PaystackSubscriptionLookupResult live, PaymentRecoverySubscriptionContext subscription,
         PaymentRecoveryRow recovery, DateTimeOffset now) =>
-        IsMatchingAgreement(live, subscription) && live.Status == "attention" && live.HasReusableCard &&
+        IsMatchingAgreement(live, subscription) && live.Status == "attention" &&
         live.NextPaymentDate > now && subscription.BillingAmountZar is > 0 &&
         TryGetFailedInvoicePeriod(live, subscription.Email, subscription.BillingAmountZar.Value, out var start, out var end) &&
         recovery.FirstFailedAt >= start && recovery.FirstFailedAt < end;
 
     private static bool IsTerminalRetryFailure(string? status) => status is "failed" or "abandoned" or "reversed";
+
+    private static bool RequiresDifferentCard(string? response) =>
+        response?.Trim().TrimEnd('.').ToLowerInvariant() is
+            "account closed" or "denied by fraud system" or "expired card" or "card expired";
+
+    private static bool HasDifferentAuthorization(PaystackVerifyResult previous, string? authorizationCode) =>
+        !string.IsNullOrWhiteSpace(previous.AuthorizationCode) &&
+        !string.IsNullOrWhiteSpace(authorizationCode) && previous.AuthorizationCode != authorizationCode;
+
+    private async Task<bool> CanOfferSavedCardAsync(PaymentRecoveryRow recovery, PaystackSubscriptionLookupResult live,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (HasSubmittedRetry(recovery) || !live.CanUseSavedCardAt(now)) return false;
+        if (!RequiresDifferentCard(recovery.AuthorizationRetryError)) return true;
+        if (recovery.AuthorizationRetryReference is not { Length: > 0 } reference) return false;
+
+        // A card update may have already replaced the local token. Compare with the actual declined charge.
+        var previous = await _paystackCheckoutService.VerifyTransactionAsync(reference, cancellationToken);
+        return previous.IsSuccess && previous.Reference == reference && IsTerminalRetryFailure(previous.TransactionStatus) &&
+            HasDifferentAuthorization(previous, live.AuthorizationCode);
+    }
 
     private static bool MatchesRecoveryTransaction(PaystackVerifyResult transaction, string reference,
         PaymentRecoverySubscriptionContext subscription) =>
@@ -205,7 +226,7 @@ public sealed partial class SupabaseSubscriptionLedgerService
         }
         if (!live.IsSuccess || live.SubscriptionCode != code || live.Status != "attention" || live.NextPaymentDate <= now ||
             live.NextPaymentDate is null ||
-            (!offer.AwaitingPayment && !live.HasReusableCard) ||
+            !offer.CanUseSavedCard || !live.CanUseSavedCardAt(now) ||
             !TryGetFailedInvoicePeriod(live, email, offer.AmountZar, out var start, out var end) ||
             recovery.FirstFailedAt is null || recovery.FirstFailedAt < start || recovery.FirstFailedAt >= end)
         {
@@ -254,15 +275,38 @@ public sealed partial class SupabaseSubscriptionLedgerService
             new { reference = verified.Reference, recovery_id = recovery.RecoveryId, previous_reference = recovery.AuthorizationRetryReference },
             cancellationToken);
 
-    // Older recoveries could lose their queued reference when an unconfigured worker recorded a later failure.
-    private async Task<PaystackCardUpdateRefundRetryResult?> CheckHistoricalRecoveryPaymentsAsync(Uri baseUri, string apiKey,
-        PaymentRecoverySubscriptionContext subscription, PaymentRecoveryRow recovery, DateTimeOffset? nextPayment, CancellationToken cancellationToken)
+    // Exclude this scheduled attempt from future polls. A simultaneous reservation changes the due
+    // date and reference, so it cannot be skipped here. Leave the original grace period intact.
+    private async Task SkipUnsubmittedRetryAsync(Uri baseUri, string apiKey, PaymentRecoveryRow recovery,
+        CancellationToken cancellationToken)
     {
-        var pending = new PaystackCardUpdateRefundRetryResult(subscription.SubscriptionId, subscription.ProviderPaymentId, PendingReason: CardUpdatePaymentPending);
+        if (HasSubmittedRetry(recovery) || recovery.AuthorizationRetryStatus != "pending" ||
+            recovery.AuthorizationRetryDueAt is not { } due) return;
+        var prior = recovery.AuthorizationRetryReference is { } reference
+            ? $"eq.{Uri.EscapeDataString(reference)}"
+            : "is.null&authorization_retry_attempted_at=is.null&authorization_retry_paid_through=is.null";
+        var uri = new Uri(baseUri, $"rest/v1/subscription_payment_recoveries?recovery_id=eq.{Uri.EscapeDataString(recovery.RecoveryId)}" +
+            $"&provider=eq.paystack&resolved_at=is.null&authorization_retry_status=eq.pending&authorization_retry_reference={prior}" +
+            $"&authorization_retry_due_at=eq.{Uri.EscapeDataString(due.UtcDateTime.ToString("O"))}");
+        using var request = CreateJsonRequest(HttpMethod.Patch, uri, apiKey,
+            new { authorization_retry_status = "skipped", authorization_retry_due_at = (DateTime?)null }, "return=minimal");
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    // Older recoveries could lose their queued reference when an unconfigured worker recorded a later failure.
+    private async Task<(PaystackCardUpdateRefundRetryResult? Result, bool CardDeclined)> CheckHistoricalRecoveryPaymentsAsync(
+        Uri baseUri, string apiKey, PaymentRecoverySubscriptionContext subscription, PaymentRecoveryRow recovery,
+        PaystackSubscriptionLookupResult live, CancellationToken cancellationToken)
+    {
+        var pending = (new PaystackCardUpdateRefundRetryResult(subscription.SubscriptionId, subscription.ProviderPaymentId,
+            PendingReason: CardUpdatePaymentPending), false);
+        var nextPayment = live.NextPaymentDate;
+        var cardDeclined = false;
         if (recovery.FirstFailedAt is null || recovery.SubscriptionId is null) return pending;
-        var uri = new Uri(baseUri, "rest/v1/subscription_events?select=payload,event_status,provider_transaction_id" +
+        var uri = new Uri(baseUri, "rest/v1/subscription_events?select=payload,event_type,event_status,provider_transaction_id" +
             $"&subscription_id=eq.{Uri.EscapeDataString(recovery.SubscriptionId)}&received_at=gte.{Uri.EscapeDataString(recovery.FirstFailedAt.Value.ToString("O"))}" +
-            "&event_type=in.(paystack.authorization_retry,paystack.card_update_retry,paystack.card_update_refund_retry,charge.success)&limit=100");
+            "&event_type=in.(paystack.authorization_retry,paystack.card_update_retry,paystack.card_update_refund_retry,charge.success,invoice.payment_failed)&limit=100");
         using var request = CreateRequest(HttpMethod.Get, uri, apiKey);
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -272,22 +316,36 @@ public sealed partial class SupabaseSubscriptionLedgerService
         {
             if (TryReadNestedString(attempt.Payload, "data", "metadata", "transaction_type") == "update_card")
                 continue;
-            var reference = TryReadNestedString(attempt.Payload, "data", "reference") ??
-                TryReadString(attempt.Payload, "retry_reference") ?? TryReadString(attempt.Payload, "reference");
+            var invoiceFailure = attempt.EventType == "invoice.payment_failed";
+            var reference = invoiceFailure ? TryReadNestedString(attempt.Payload, "data", "transaction", "reference") :
+                TryReadNestedString(attempt.Payload, "data", "reference") ?? TryReadString(attempt.Payload, "retry_reference") ??
+                TryReadString(attempt.Payload, "reference");
             if (string.IsNullOrEmpty(reference))
             {
+                // An expired card can produce an invoice failure with no transaction at all.
+                if (invoiceFailure)
+                {
+                    if (TryGetRecoveryInvoicePeriod(live, subscription.Email, subscription.BillingAmountZar!.Value,
+                        out _, out _, out var invoice) && invoice.TryGetProperty("transaction", out var transaction) &&
+                        transaction.ValueKind == JsonValueKind.Null && TryReadString(invoice, "invoice_code") is { Length: > 0 } code &&
+                        code == TryReadNestedString(attempt.Payload, "data", "invoice_code")) continue;
+                    return pending;
+                }
                 // Configuration failures were recorded without submitting a provider request.
                 if (attempt.EventStatus == "failed" && string.IsNullOrEmpty(attempt.ProviderTransactionId)) continue;
                 return pending;
             }
             if (reference == recovery.AuthorizationRetryReference) continue; // Already verified as declined.
             var verified = await _paystackCheckoutService.VerifyTransactionAsync(reference, cancellationToken);
-            if (!verified.IsSuccess || verified.Reference != reference) return pending;
-            if (verified.TransactionStatus is "failed" or "abandoned" or "reversed") continue;
+            if (!MatchesRecoveryTransaction(verified, reference, subscription)) return pending;
+            if (IsTerminalRetryFailure(verified.TransactionStatus))
+            {
+                cardDeclined |= RequiresDifferentCard(verified.GatewayResponse) && !HasDifferentAuthorization(verified, live.AuthorizationCode);
+                continue;
+            }
+            if (invoiceFailure) return pending; // Conflicts with the live unpaid invoice. Require reconciliation.
             if (!IsSuccessfulPaystackStatus(verified.TransactionStatus) || verified.PaidAt is null ||
-                verified.PaidAt < recovery.FirstFailedAt || nextPayment is null || verified.PaidAt >= nextPayment || nextPayment <= DateTimeOffset.UtcNow ||
-                verified.AmountInCents != subscription.BillingAmountZar * 100 || verified.Currency != "ZAR" ||
-                !string.Equals(verified.CustomerEmail, subscription.Email, StringComparison.OrdinalIgnoreCase))
+                verified.PaidAt < recovery.FirstFailedAt || nextPayment is null || verified.PaidAt >= nextPayment || nextPayment <= DateTimeOffset.UtcNow)
                 return pending;
             if (recovery.AuthorizationRetryReference is not null)
             {
@@ -296,9 +354,9 @@ public sealed partial class SupabaseSubscriptionLedgerService
             }
             if (await CompleteCustomerPaymentAsync(baseUri, apiKey, subscription, recovery.RecoveryId, reference,
                     nextPayment.Value, cancellationToken))
-                return new PaystackCardUpdateRefundRetryResult(subscription.SubscriptionId, subscription.ProviderPaymentId, PaymentRecovered: true);
+                return (new PaystackCardUpdateRefundRetryResult(subscription.SubscriptionId, subscription.ProviderPaymentId, PaymentRecovered: true), false);
             return pending;
         }
-        return null;
+        return (null, cardDeclined);
     }
 }

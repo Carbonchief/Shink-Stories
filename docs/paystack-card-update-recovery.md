@@ -54,12 +54,27 @@ period to match. The reservation records the payment reference and the provider'
 next billing date. A healthy subscription can save an updated card even when its
 legacy billing amount is missing.
 
-Workers check earlier attempts before collecting. A queued or processing payment
-stays in `payment_confirmation`. Customers can check its status, and the worker
-continues checking after they close the browser. A provider outage leaves the
-reference pending. A worker can resume an interrupted submission with the same
-reference when Paystack explicitly reports it missing and the agreement, invoice
-and eligibility checks still pass.
+Workers check earlier attempts and the original failed invoice transaction before
+collecting. A queued or processing payment stays in `payment_confirmation`.
+Customers can check its status, and the worker continues checking after they
+close the browser. An outage or a “reference not found” response leaves the
+reservation in place. Neither the customer nor a worker can resubmit a reserved
+payment. A card update or the end of a subscription does not clear that hold.
+
+A card remains usable through the end of its expiry month in South Africa.
+If both expiry fields are absent, Schink retains the existing reusable-card
+check. Partial or malformed dates block collection until the provider data is
+clear. For an expired card or a verified permanent decline, a due, unsubmitted
+attempt can be marked `skipped` without extending grace. This transition checks
+the current due date, prior reference and pending status. A concurrent reservation
+wins over the skip. The existing suspension policy still applies after grace.
+
+Schink treats the explicit responses “Account closed”, “Denied by Fraud System”,
+“Expired card” and “Card expired” as requiring a different authorization. A
+scheduled charge with one of these outcomes goes directly to the existing
+recovery notice process. Insufficient funds retains the usual follow-up policy.
+The final checkout check must still match the agreement, amount, authorization,
+renewal date, recovery and previous reference before the database reservation.
 
 Paystack verification must confirm the reference, amount, currency, customer
 and payment time. The database rechecks account status and competing agreements,

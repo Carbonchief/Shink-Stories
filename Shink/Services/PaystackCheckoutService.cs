@@ -1543,6 +1543,25 @@ public sealed class PaystackCheckoutService(
             ? parsed
             : null;
 
+    private static bool TryReadCardExpiry(JsonElement data, out DateOnly? validThrough)
+    {
+        validThrough = null;
+        // Older responses can omit expiry altogether. A partial or malformed date is unsafe for a new charge.
+        if (!data.TryGetProperty("authorization", out var authorization) || authorization.ValueKind != JsonValueKind.Object ||
+            (!authorization.TryGetProperty("exp_month", out _) && !authorization.TryGetProperty("exp_year", out _)))
+            return true;
+
+        var monthText = TryReadString(authorization, "exp_month");
+        var yearText = TryReadString(authorization, "exp_year");
+        if (monthText?.Length is not (1 or 2) || yearText?.Length != 4 ||
+            !int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out var month) || month is < 1 or > 12 ||
+            !int.TryParse(yearText, NumberStyles.None, CultureInfo.InvariantCulture, out var year) || year < 1000)
+            return false;
+
+        validThrough = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
+        return true;
+    }
+
     public async Task<PaystackSubscriptionLookupResult> GetSubscriptionAsync(
         string subscriptionCode,
         CancellationToken cancellationToken = default)
@@ -1591,6 +1610,7 @@ public sealed class PaystackCheckoutService(
                     RawPayload: body);
             }
 
+            var validExpiry = TryReadCardExpiry(dataNode, out var validThrough);
             return new PaystackSubscriptionLookupResult(
                 true,
                 SubscriptionCode: TryReadString(dataNode, "subscription_code"),
@@ -1603,7 +1623,11 @@ public sealed class PaystackCheckoutService(
                     ?? TryReadString(dataNode, "customer_code"),
                 CustomerEmail: TryReadNestedString(dataNode, "customer", "email"),
                 AuthorizationReusable: TryReadNestedBoolean(dataNode, "authorization", "reusable"),
-                RawPayload: body);
+                RawPayload: body)
+            {
+                CardValidThrough = validThrough,
+                HasInvalidCardExpiry = !validExpiry
+            };
         }
         catch (JsonException)
         {
@@ -1824,5 +1848,14 @@ public sealed record PaystackSubscriptionLookupResult(
     string? CustomerEmail = null,
     bool? AuthorizationReusable = null)
 {
+    internal DateOnly? CardValidThrough { get; init; }
+    internal bool HasInvalidCardExpiry { get; init; }
+
     public bool HasReusableCard => AuthorizationReusable == true && !string.IsNullOrWhiteSpace(AuthorizationCode);
+
+    public bool IsCardExpired(DateTimeOffset nowUtc) =>
+        CardValidThrough is { } lastDay && DateOnly.FromDateTime(nowUtc.ToOffset(TimeSpan.FromHours(2)).Date) > lastDay;
+
+    public bool CanUseSavedCardAt(DateTimeOffset nowUtc) =>
+        HasReusableCard && !HasInvalidCardExpiry && !IsCardExpired(nowUtc);
 }

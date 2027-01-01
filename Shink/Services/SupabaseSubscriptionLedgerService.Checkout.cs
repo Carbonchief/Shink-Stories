@@ -50,6 +50,7 @@ public sealed partial class SupabaseSubscriptionLedgerService
         IReadOnlyList<SelfServiceSubscriptionRow> subscriptions,
         string? planChangeSubscriptionCode,
         DateTimeOffset nowUtc,
+        PaystackSubscriptionLookupResult? expectedRecovery,
         CancellationToken cancellationToken)
     {
         var uncertain = new SubscriptionCheckoutAssessment(SubscriptionCheckoutTransitionKinds.BillingVerificationRequired, "paystack");
@@ -76,7 +77,8 @@ public sealed partial class SupabaseSubscriptionLedgerService
                     row.Provider, row.SourceSystem, row.ProviderPaymentId, row.ProviderTransactionId);
                 if (code is null)
                 {
-                    if (row.SourceSystem is "admin_override" or "discount_code")
+                    if (row.SourceSystem is "admin_override" or "discount_code" ||
+                        await IsRetiredPaystackDuplicateAsync(context, row, subscriptions, nowUtc, cancellationToken))
                     {
                         continue;
                     }
@@ -86,6 +88,11 @@ public sealed partial class SupabaseSubscriptionLedgerService
 
                 if (!checkedCodes.Add(code))
                 {
+                    // Imported and native rows can share a provider agreement but have
+                    // separate local payment reservations. Check each row's own history.
+                    var prior = await GetActivePaymentRecoveryAsync(context.BaseUri, context.ApiKey, row.SubscriptionId,
+                        cancellationToken, requireSuccess: true, includeSuspended: true);
+                    if (prior is not null && HasSubmittedRetry(prior)) return uncertain;
                     continue;
                 }
 
@@ -98,6 +105,10 @@ public sealed partial class SupabaseSubscriptionLedgerService
 
                 if (IsNonRenewingPaystackStatus(live.Status))
                 {
+                    // Stopping future renewals does not settle a charge already sent to Paystack.
+                    var prior = await GetActivePaymentRecoveryAsync(context.BaseUri, context.ApiKey, row.SubscriptionId,
+                        cancellationToken, requireSuccess: true, includeSuspended: true);
+                    if (prior is not null && HasSubmittedRetry(prior)) return uncertain;
                     hasStoppedAgreement = true;
                     continue;
                 }
@@ -126,11 +137,16 @@ public sealed partial class SupabaseSubscriptionLedgerService
                             TryGetFailedInvoicePeriod(live, email, row.BillingAmountZar.Value, out var start, out var end) &&
                             debt.FirstFailedAt >= start && debt.FirstFailedAt < end))
                     {
+                        if (expectedRecovery is not null &&
+                            (live.AuthorizationCode != expectedRecovery.AuthorizationCode || live.NextPaymentDate != expectedRecovery.NextPaymentDate))
+                            return uncertain;
+
+                        var canUseSavedCard = await CanOfferSavedCardAsync(debt, live, nowUtc, cancellationToken);
                         recovery = new SubscriptionCheckoutAssessment(SubscriptionCheckoutTransitionKinds.CustomerPaymentRetry, "paystack", row.TierCode)
                         {
                             PaystackRecoverySubscriptionCode = code,
                             CustomerRecovery = new CustomerPaymentRecovery(row.SubscriptionId, debt.RecoveryId, row.BillingAmountZar.Value,
-                                debt.AuthorizationRetryReference, awaiting, live.HasReusableCard)
+                                debt.AuthorizationRetryReference, awaiting, canUseSavedCard) { CardExpired = live.IsCardExpired(nowUtc) }
                         };
                         continue;
                     }
@@ -170,6 +186,54 @@ public sealed partial class SupabaseSubscriptionLedgerService
         }
 
         return recovery;
+    }
+
+    private async Task<bool> IsRetiredPaystackDuplicateAsync(
+        SelfServiceSubscriptionContext context,
+        SelfServiceSubscriptionRow row,
+        IReadOnlyList<SelfServiceSubscriptionRow> subscriptions,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        // An old invoice reference can masquerade as a second subscription. Cancellation
+        // alone is never proof. The real agreement still goes through the live check above.
+        if (row.SourceSystem != "shink_app" || row.Status != "cancelled" || row.TierCode != "story_corner_monthly" ||
+            row.RecurringBillingMode != SubscriptionRecurringBillingModes.ProviderSubscription ||
+            !(row.CancelledAt <= nowUtc && row.NextRenewalAt <= nowUtc) ||
+            string.IsNullOrWhiteSpace(row.ProviderPaymentId) || string.IsNullOrWhiteSpace(row.ProviderTransactionId) ||
+            !row.ProviderTransactionId.All(char.IsAsciiDigit))
+        {
+            return false;
+        }
+
+        var agreements = subscriptions.Where(other =>
+            other.SubscriptionId != row.SubscriptionId && other.Provider == "paystack" &&
+            other.RecurringBillingMode == SubscriptionRecurringBillingModes.ProviderSubscription &&
+            PaystackSubscriptionCodeResolver.IsSubscriptionCode(other.ProviderPaymentId)).ToArray();
+        if (agreements.Length == 0)
+        {
+            return false;
+        }
+
+        var uri = new Uri(context.BaseUri,
+            "rest/v1/subscription_events?select=subscription_id,provider_payment_id,payload" +
+            $"&subscription_id=eq.{Uri.EscapeDataString(row.SubscriptionId)}&provider=eq.paystack" +
+            "&event_type=eq.paystack.duplicate_retired&processing_status=eq.processed&event_status=eq.confirmed&limit=2");
+        using var request = CreateRequest(HttpMethod.Get, uri, context.ApiKey);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var markers = await JsonSerializer.DeserializeAsync<List<JsonElement>>(stream, cancellationToken: cancellationToken);
+        if (markers is not [var marker] || TryReadString(marker, "subscription_id") != row.SubscriptionId ||
+            TryReadString(marker, "provider_payment_id") != row.ProviderPaymentId)
+        {
+            return false;
+        }
+
+        var id = TryReadNestedString(marker, "payload", "canonical_subscription_id");
+        var code = TryReadNestedString(marker, "payload", "canonical_subscription_code");
+        return agreements.Any(agreement => agreement.SubscriptionId == id && agreement.ProviderPaymentId == code);
     }
 
     private async Task<bool> HasPendingPaystackResumeAsync(

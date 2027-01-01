@@ -128,7 +128,11 @@ public sealed record SubscriptionCheckoutAssessment(
     public CustomerPaymentRecovery? CustomerRecovery { get; init; }
     internal string? PaystackRecoverySubscriptionCode { get; init; }
 }
-public sealed record CustomerPaymentRecovery(string SubscriptionId, string RecoveryId, decimal AmountZar, string? PreviousReference, bool AwaitingPayment, bool CanUseSavedCard);
+public sealed record CustomerPaymentRecovery(string SubscriptionId, string RecoveryId, decimal AmountZar,
+    string? PreviousReference, bool AwaitingPayment, bool CanUseSavedCard)
+{
+    internal bool CardExpired { get; init; }
+}
 
 public static class SubscriptionCheckoutTransitionKinds
 {

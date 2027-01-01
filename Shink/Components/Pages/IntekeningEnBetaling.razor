@@ -178,8 +178,24 @@
         {
             <section id="herstel-betaling" class="billing-panel" aria-labelledby="recovery-title">
                 <h2 id="recovery-title">Herstel jou betaling</h2>
-                <p>Daar is R@(offer.AmountZar.ToString("0.##")) uitstaande op jou bestaande intekening.
-                    Sodra Paystack die volle betaling bevestig, kry jy weer toegang tot jou stories.</p>
+                @if (offer.AwaitingPayment)
+                {
+                    <p>Ons wag nog vir Paystack om jou betaling van R@(offer.AmountZar.ToString("0.##")) te bevestig.
+                        Moenie weer betaal nie. Jy kan die status hieronder nagaan.</p>
+                }
+                else
+                {
+                    <p>Daar is R@(offer.AmountZar.ToString("0.##")) uitstaande op jou bestaande intekening.
+                        Sodra Paystack die volle betaling bevestig, kry jy weer toegang tot jou stories.</p>
+                }
+                @if (offer.CardExpired)
+                {
+                    <p>Jou gestoorde kaart het verval. Werk jou kaartbesonderhede by vir toekomstige betalings.</p>
+                }
+                else if (!offer.AwaitingPayment && !offer.CanUseSavedCard)
+                {
+                    <p>Ons kan nie jou gestoorde kaart gebruik nie. Werk jou kaartbesonderhede by.</p>
+                }
                 <div class="billing-profile-actions d-flex flex-wrap gap-2">
                     @if (offer.CanUseSavedCard || offer.AwaitingPayment)
                     {
@@ -191,7 +207,7 @@
                         Werk kaartbesonderhede by
                     </button>
                 </div>
-                <p>As jy jou kaart bywerk, kan ons die uitstaande bedrag op die nuwe kaart probeer invorder.</p>
+                <p>As jy jou kaart bywerk, kan ons die uitstaande bedrag op die nuwe kaart probeer invorder sodra ons weet dat die vorige betaling misluk het.</p>
                 @if (RecoveryMessage is not null)
                 {
                     <p role="status">@RecoveryMessage</p>

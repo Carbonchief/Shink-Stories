@@ -142,11 +142,18 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         public bool Reusable { get; set; } = true;
         public bool ProviderCardMatches { get; set; } = true;
         public bool ProviderCardReusable { get; set; } = true;
+        public string? CardExpiryYear { get; set; }
+        public bool ChangeCardAfterHistoryCheck { get; init; }
+        public bool ConcurrentReservation { get; init; }
+        public string? GatewayResponse { get; set; }
+        public string? DeclinedAuthorization { get; set; }
+        public string? RetryError { get; set; }
         public string ProviderStatus { get; set; } = "attention";
         public bool SubscriptionUnavailable { get; set; }
         public bool VerificationUnavailable { get; set; }
         public int InvoiceAmount { get; set; } = 7900;
         public bool InvoicePaid { get; set; }
+        public bool NoInvoiceTransaction { get; init; }
         public bool PreviousPeriod { get; set; }
         public bool Cancelled { get; set; }
         public bool FollowUp { get; set; }
@@ -170,6 +177,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
         public bool VerificationReversed { get; set; }
         public string RecoveryStatus { get; set; } = "failed";
         public string? PreviousPaymentStatus { get; set; }
+        public string? HistoricalStatus { get; init; }
         public string VerifiedEmail { get; set; } = "ouer@example.com";
         public RecordingHandler Handler { get; }
         private readonly Dictionary<string, string> _events = [];
@@ -255,7 +263,11 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             }
             if (IsSupabaseGet(request, "/rest/v1/subscription_events"))
             {
-                if (request.RequestUri.Query.Contains("received_at=gte.", StringComparison.Ordinal)) return JsonResponse(HistoricalAttempts);
+                if (request.RequestUri.Query.Contains("received_at=gte.", StringComparison.Ordinal))
+                {
+                    if (ChangeCardAfterHistoryCheck) ProviderCardMatches = false;
+                    return JsonResponse(HistoricalAttempts);
+                }
                 var status = _events.Values.FirstOrDefault() ?? "processing";
                 return JsonResponse($$"""[{"event_id":"901","subscription_id":"{{SubscriptionId}}","processing_status":"{{status}}"}]""");
             }
@@ -289,6 +301,23 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             {
                 var body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
                 using var patch = JsonDocument.Parse(body);
+                if (patch.RootElement.TryGetProperty("authorization_retry_status", out var newStatus) && newStatus.GetString() == "skipped")
+                {
+                    var filter = request.RequestUri.Query;
+                    Assert.Contains("authorization_retry_status=eq.pending", filter);
+                    Assert.Contains("resolved_at=is.null", filter);
+                    Assert.Contains("authorization_retry_due_at=eq.", filter);
+                    Assert.Contains(CurrentRetryReference is null ? "authorization_retry_reference=is.null" :
+                        "authorization_retry_reference=eq." + CurrentRetryReference, filter);
+                    Assert.IsFalse(patch.RootElement.TryGetProperty("authorization_retry_reference", out _));
+                    Assert.IsFalse(patch.RootElement.TryGetProperty("grace_ends_at", out _));
+                    if (ConcurrentReservation)
+                    {
+                        DueAt = null;
+                        _retryReference = "customer-retry-concurrent";
+                        return new(HttpStatusCode.NoContent);
+                    }
+                }
                 if (request.RequestUri.Query.Contains("authorization_retry_reference=eq.", StringComparison.Ordinal) &&
                     !request.RequestUri.Query.Contains("authorization_retry_reference=eq." + Uri.EscapeDataString(CurrentRetryReference!), StringComparison.Ordinal))
                     return JsonResponse("[]");
@@ -307,6 +336,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
                     HasRecovery = false;
                 if (patch.RootElement.TryGetProperty("authorization_retry_reference", out var reference)) _retryReference = reference.GetString();
                 if (patch.RootElement.TryGetProperty("authorization_retry_status", out var status)) RecoveryStatus = status.GetString()!;
+                if (patch.RootElement.TryGetProperty("authorization_retry_error", out var error)) RetryError = error.GetString();
                 return request.RequestUri.Query.Contains("select=recovery_id", StringComparison.Ordinal) ? RecoveryResponse() : new(HttpStatusCode.NoContent);
             }
             if (request.Method == HttpMethod.Patch && path == "/rest/v1/subscriptions")
@@ -331,16 +361,19 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
                     paid_at = PreviousPeriod ? "2025-01-01T10:00:00Z" : "2026-10-31T10:00:00Z" } }));
             if (path == "/transaction/verify/previous-retry")
                 return JsonResponse(JsonSerializer.Serialize(new { status = true, data = new {
-                    id = 904, reference = "previous-retry", status = PreviousPaymentStatus, paid_at = "2026-10-31T10:00:00Z", amount = 7900, currency = "ZAR", customer = new { email = "ouer@example.com" }
+                    id = 904, reference = "previous-retry", status = PreviousPaymentStatus ?? HistoricalStatus, paid_at = "2026-10-31T10:00:00Z", amount = 7900, currency = "ZAR", customer = new { email = "ouer@example.com" },
+                    gateway_response = GatewayResponse, authorization = new { authorization_code = DeclinedAuthorization }
                 } }));
             if (path == "/subscription/SUB_cardupdate" && SubscriptionUnavailable) return new(HttpStatusCode.ServiceUnavailable);
             if (path == "/subscription/SUB_cardupdate")
                 return JsonResponse(JsonSerializer.Serialize(new { status = true, data = new {
                     subscription_code = "SUB_cardupdate", status = ProviderStatus, next_payment_date = "2099-11-25T19:43:00Z",
                     customer = new { email = VerifiedEmail }, plan = new { currency = "ZAR" },
-                    authorization = new { authorization_code = ProviderCardMatches ? "AUTH_updated_card" : "AUTH_old_card", reusable = ProviderCardReusable },
+                    authorization = new { authorization_code = ProviderCardMatches ? "AUTH_updated_card" : "AUTH_old_card",
+                        reusable = ProviderCardReusable, exp_month = "12", exp_year = CardExpiryYear ?? "2099" },
                     most_recent_invoice = new { status = InvoicePaid ? "success" : "failed", paid = InvoicePaid, amount = InvoiceAmount,
-                        transaction = new { reference = "paid-invoice" }, period_start = PreviousPeriod ? "2025-01-01T00:00:00Z" : "2026-10-25T08:00:00Z",
+                        invoice_code = "INV_current", transaction = NoInvoiceTransaction ? null : new { reference = "paid-invoice" },
+                        period_start = PreviousPeriod ? "2025-01-01T00:00:00Z" : "2026-10-25T08:00:00Z",
                         period_end = PreviousPeriod ? "2025-02-01T00:00:00Z" : "2026-11-25T07:59:59Z" }
                 } }));
             if (path == "/transaction/charge_authorization" ||
@@ -365,7 +398,9 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
                 return JsonResponse(JsonSerializer.Serialize(new { status = true, data = new {
                     id = 903, reference = path.StartsWith("/transaction/verify/", StringComparison.Ordinal) ? request.RequestUri.Segments.Last() : "retry-reference",
                     status = PaymentStatus ?? (ChargeSucceeds ? "success" : "failed"), amount = VerifiedAmount, currency = VerifiedCurrency,
-                    customer = new { email = VerifiedPaymentEmail }, paid_at = "2026-10-31T16:36:57Z", gateway_response = ChargeSucceeds ? "Approved" : "Restricted card"
+                    customer = new { email = VerifiedPaymentEmail }, paid_at = "2026-10-31T16:36:57Z",
+                    gateway_response = GatewayResponse ?? (ChargeSucceeds ? "Approved" : "Restricted card"),
+                    authorization = new { authorization_code = DeclinedAuthorization }
                 } }));
             }
             return new(HttpStatusCode.NotFound);
@@ -377,7 +412,7 @@ public partial class SupabaseSubscriptionLedgerSelfServiceTests
             recovery_id = "33333333-3333-3333-3333-333333333333", subscription_id = SubscriptionId, provider = "paystack", provider_payment_id = "SUB_cardupdate",
             resolution = !HasRecovery ? "recovered" : SuspendedRecovery && _retryReference is null ? "suspended" : null,
             first_failed_at = "2026-10-25T10:00:00Z", grace_ends_at = "2026-10-30T10:00:00Z", emails_scheduled_at = ScheduledEmailsAt,
-            authorization_retry_status = RecoveryStatus, authorization_retry_reference = CurrentRetryReference,
+            authorization_retry_status = RecoveryStatus, authorization_retry_reference = CurrentRetryReference, authorization_retry_error = RetryError,
             authorization_retry_attempted_at = AttemptedAt, authorization_retry_due_at = DueAt, authorization_retry_paid_through = ReservedThrough, authorization_retry_follow_up = FollowUp
         } }));
     }
